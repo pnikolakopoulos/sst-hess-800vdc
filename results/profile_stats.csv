@@ -1,0 +1,2 @@
+p_it_mw,p_load_mean_mw,p_load_peak_mw,p_load_min_mw,profile_duration_s,dt_s,seed,base_mw,step_up_mw,checkpoint_drop_mw
+20,16.7067041,19.96489891,10.39319201,300.001,0.001,42,15.6,4,5
