@@ -1,0 +1,50 @@
+item,low_in_unit,base_in_unit,high_in_unit,param_unit,source_row,confidence
+lfp_rack_eur_per_kwh,90,135,190,EUR/kWh,"docs/assumptions_register.md s2 row 'LFP racks, 2C, installed, excl. PCS' (CE decision 2026-12-08; BNEF 2025 177 USD/kWh anchor)",Medium
+lfp_augmentation_eur_per_kwh,70,105,150,EUR/kWh,docs/assumptions_register.md s2 row 'LFP augmentation cells / modules' (CE decision),Medium
+lfp_learning_frac_per_yr,-0.07,-0.04,-0.015,1/yr,"docs/assumptions_register.md s2 row 'LFP real learning 2029 to 2039' (CE decision); applied to augmentation price, capped at 2039",Low-Estimate
+sc_module_eur_per_kwh,6000,11000,20000,EUR/kWh,"docs/assumptions_register.md s2 row 'Supercapacitor EDLC modules, installed' (CE decision; Thunder Said Energy, Skeleton)",Low-Estimate
+dcdc_bess_eur_per_kw,50,85,130,EUR/kW,"docs/assumptions_register.md s2 row 'DC/DC 800 V PCS, BESS branch' (CE decision, no vendor quote)",Low-Estimate
+dcdc_sc_eur_per_kw,70,110,160,EUR/kW,"docs/assumptions_register.md s2 row 'DC/DC 800 V PCS, SC branch' (CE decision, no vendor quote)",Low-Estimate
+ac_coupled_total_eur_per_kw,110,150,210,EUR/kW,"docs/assumptions_register.md s2 row 'AC-coupled 20 kV total (PCS + MV trafo + switchgear)' (CE decision, no vendor quote); lower bound: excludes cost of SST with <=2 ms lag and ~250 MW/s dP/dt",Low-Estimate
+om_bess_frac_per_yr,,0.025,,1/yr,docs/assumptions_register.md s3 row BESS (Chief Engineer),Medium
+om_sc_frac_per_yr,,0.01,,1/yr,docs/assumptions_register.md s3 row Supercapacitors (Chief Engineer),Low-Estimate
+om_power_electronics_frac_per_yr,,0.02,,1/yr,docs/assumptions_register.md s3 row Power electronics (Chief Engineer),Low-Estimate
+lfp_efc_limit,4000,6000,8000,EFC,docs/assumptions_register.md s5 row 'LFP cycle life',Medium
+lfp_calendar_life_years,10,15,20,y,docs/assumptions_register.md s5 row 'LFP calendar life',Medium
+sc_cycle_life_cycles,,1000000,,cycles,docs/assumptions_register.md s5 row 'SC cycle life' (Skeleton datasheet),High
+sc_calendar_life_years,12,15,20,y,docs/assumptions_register.md s5 row 'SC calendar life',Medium
+eta_sst_frac,0.981,0.9885,0.991,1,docs/assumptions_register.md s4 row ETA_SST (DERIVED from Project 1),Medium (derived)
+wacc_frac,0.03,0.05,0.08,1,docs/assumptions_register.md s1 row WACC (Project 1),High
+electricity_eur_per_kwh,0.105,0.135,0.2,EUR/kWh,docs/assumptions_register.md s1 row Electricity price (Project 1),High
+gb200_energy_overhead_frac,,0.105,,1,docs/assumptions_register.md s6 row GB200 (arXiv:2508.14318 Sec. IV-B),Medium
+sst_gap_eur_per_kw_it,,-230.825,,EUR/kW IT,docs/assumptions_register.md s1 row SST gap (Project 1 sst_model.npv),High
+duty_stress_frac_sync_training,,0.75,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
+duty_stress_frac_async_finetuning,,0.35,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
+duty_stress_frac_inference,,0.15,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
+duty_stress_frac_idle_maintenance,,0,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
+duty_time_share_sync_training,0.05,0.45,1,1,config.py duty-cycle block (Low-Estimate); columns are Low-Stress / Base / High-Stress scenario,Low-Estimate
+duty_time_share_async_finetuning,0.1,0.15,0,1,config.py duty-cycle block (Low-Estimate); columns are Low-Stress / Base / High-Stress scenario,Low-Estimate
+duty_time_share_inference,0.55,0.25,0,1,config.py duty-cycle block (Low-Estimate); columns are Low-Stress / Base / High-Stress scenario,Low-Estimate
+duty_time_share_idle_maintenance,0.3,0.15,0,1,config.py duty-cycle block (Low-Estimate); columns are Low-Stress / Base / High-Stress scenario,Low-Estimate
+duty_stress_factor_total,0.155,0.4275,0.75,1,derived: sum(time share x mode stress),Low-Estimate
+training_share_of_it_energy,0.15,0.6,1,1,derived: sync + async time share (GB200 benchmark basis),Low-Estimate
+tau_decision_tol_frac,,0.02,,1,config.py (econ decision rule),n/a
+tau_plateau_tol_frac,,0.01,,1,config.py (econ decision rule),n/a
+convention_t0,,t = 0 at COD 2029; CAPEX at t = 0; annual flows t = 1..15; DF = (1+WACC)^(-t),,text,run_experiment3_econ.py module docstring,n/a
+convention_annualisation,,annual = run x (8760 x 3600 / 300.001 s) x duty stress factor (storage throughput and storage-path losses); SST pass on IT load x LOAD_FACTOR,,text,run_experiment3_econ.py module docstring,n/a
+convention_replacement,,replacement at t = k x life with t strictly < 15 y (continuous t); learning capped at 2039 (t = 10 y),,text,run_experiment3_econ.py module docstring,n/a
+convention_residual,,"BASE: NO residual credit at t = 15 (Chief Engineer decision, config.RESIDUAL_CREDIT_IN_BASE_FLAG = 0); optional bounding sensitivity with_residual_credit = linear residual (remaining life of the last unit x its purchase price, discounted, negative in TCO)",,text,run_experiment3_econ.py module docstring,n/a
+convention_sc_cycle_ageing,,"SC cycle ageing: EFC_SC = SC_throughput_yr / (2 * E_SC_rated), throughput = charge + discharge, annual = run x 8760x3600/duration x duty factor; SC life = min(calendar, 1e6 / EFC_SC); shallow cycles counted as full equivalent cycles (conservative)",,text,run_experiment3_econ.py module docstring,n/a
+convention_regime2,,"Regime 2 (exp3_tco_tau_sweep_0p1mws.csv): grid/SST ramp 0.1 MW/s, Base costs, residual 0, periodic (converged limit-cycle) sizing, periodic_sizing_flag = 1; throughput from e_*_throughput_ss_kwh and loss OPEX from e_loss_hess_ss_kwh (converged period, delta_e_stored_ss ~ 0: no equal-end-state correction); INFEASIBLE points (C2 tau 180, 240 s) excluded from tau selection; C2's SST-driven SC restoration is throttled by the 0.1 MW/s limiter -> much larger SC for periodic operation at large tau; C2 tau 60-120 s weakest-supported feasible points (16-33 periods to converge); edge status is relative to the FEASIBLE range",,text,run_experiment3_econ.py module docstring,n/a
+convention_sc,,"SC life = min(calendar, 1e6 / cycles_yr), cycles = throughput/(2 E_sc) as FULL equivalent cycles (conservative); bounding sensitivity: calendar only; price constant real; power electronics 15 y no replacement",,text,run_experiment3_econ.py module docstring,n/a
+convention_losses,,"Task1/tornado a,b: e_loss_adj_hess_kwh (hess basis); DC vs AC: storage-path loss + SST pass (comparison basis only, not HESS TCO)",,text,run_experiment3_econ.py module docstring,n/a
+convention_tau_rules,,"global_min = grid argmin (edge, profile artefact); decision_rule_2pct = smallest tau within 2 % of min; plateau = within 1 %; tornado/breakeven run for both (tau_rule column). decision rule tau (smallest tau within 2 % of grid min), not an optimum; BESS 0.1-0.2 MWh from the 300 s profile only, no N-1 / long events",,text,run_experiment3_econ.py module docstring,n/a
+convention_learning_flag,,"LFP learning held FLAT after 2039 (t=10 y): decision flagged, not source-based",,text,run_experiment3_econ.py module docstring,n/a
+convention_headers,,"fixed-unit columns carry unit suffix; long-format files use *_in_unit + param_unit; low/high = lower/higher numeric value, not favourability",,text,run_experiment3_econ.py module docstring,n/a
+caveat_ac_single_period,,"AC designs single-period sized (AC loss / throughput = the existing single-period AC run quantities annualised with profile_duration_s); for the LPF split the periodic re-sizing at tau = 5 s is 0.00 % in Regime 1 (C1), so the headline like-for-like comparison is unaffected. AC loss basis = single-period equal-end-state run, DC = converged steady-state period; basis difference ~ +/-0.2 EUR/kW IT on the headline (< 1 %). tau = 5 s reproduces Exp #2 exactly only for C1; C2 SC power is +0.5 % under periodic sizing",,text,run_experiment3_econ.py module docstring,n/a
+note_physics_csv_dc_reference_rows,,"DC reference rows in exp3_ac_vs_dc_physics.csv are 'single-period reference' rows and are NOT used by the econ model (DC designs come from exp3_tau_sweep_c1_c2.csv, periodic sizing)",,text,run_experiment3_econ.py module docstring,n/a
+decision_periodic_sizing,,"Chief Engineer decision 2026-12-08: Exp #3 Regime 1 and Regime 2 designs use periodic (limit-cycle) sizing with +10 % margin in steady-state repeated operation; exp3_tau_sweep_c1_c2.csv regenerated accordingly. Exp #1/#2 committed designs remain single-period sized (their margin erodes to >= 1.086 in steady-state repetition, no limit breached)",,text,run_experiment3_econ.py module docstring,n/a
+decision_residual_credit_base,,Chief Engineer decision: Base residual credit = 0 (config.RESIDUAL_CREDIT_IN_BASE_FLAG); credit only as bounding sensitivity with_residual_credit,,text,run_experiment3_econ.py module docstring,n/a
+convention_steady_state_basis,,"BOTH regimes: DC designs use the converged-period columns e_bess/e_sc_throughput_ss_kwh and e_loss_hess_ss_kwh, annualised with period_duration_ss_s (not profile_duration_s); SST-pass energy (system basis) uses e_sst_kwh of the single-period run with profile_duration_s; ratings from the CSVs",,text,run_experiment3_econ.py module docstring,n/a
+caveat_ac_lower_bound,,"ALL AC TCO, AC-minus-DC deltas and BE4/BE5/BE6 switch values are a lower bound: excludes cost of SST with <=2 ms lag and ~250 MW/s dP/dt",,text,run_experiment3_econ.py module docstring,n/a
+convention_ac_design,,"AC cost on case (ii) sizing; headline design AC-ii-tau5-sst2ms-x1 (only FEASIBLE; SST<=2 ms, ~250 MW/s); headline coupling effect = AC-ii@5 s vs DC-C1@5 s (like-for-like)",,text,run_experiment3_econ.py module docstring,n/a

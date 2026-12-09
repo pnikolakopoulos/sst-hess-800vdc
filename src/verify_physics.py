@@ -18,6 +18,11 @@ Independent checks (nothing below reuses a logged loss column or a logged energy
   * dt <= 0.1 s; SST ramp; C2 restoration limit; C1 reproduces hess_sim scenario C
   * C2 vs C1: cross-charging reduction and gains on raw AND equal-end-state basis
   * Exp #3 helper: lfp_life_years = min(15, 6000 / EFC_yr)
+  * Exp #3 config: Low/Base/High ordering, ETA_SST derivation, generalised life helpers
+  * Exp #3 tau sweep (C1 and C2, 10 tau points) and AC-vs-DC runs: independent bus identity, system energy
+    balance (< TOL_ENERGY_REL), recomputed losses, internal-energy reconstruction, SoC incl. final,
+    |P_BESS| <= 2C, margin >= 1.10, V window / chopper for FEASIBLE designs, tau = 5 s reproduces Exp #2,
+    AC case (i) behaves like Scenario A for every storage size
 """
 from __future__ import annotations
 
@@ -37,6 +42,7 @@ from ai_load_profile import LoadProfileConfig, duration_s, generate  # noqa: E40
 from hess_sim import SimConfig, feasibility, run_comparison  # noqa: E402
 import hess_sim  # noqa: E402
 import smart_controller as smc  # noqa: E402
+import run_experiment3_sim as ex3  # noqa: E402
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 CROSS_REDUCTION_MIN = 0.90
@@ -142,7 +148,7 @@ def test_config_consistency():
               "1.10", "1.1", "3.6e6", "3.6e9", "1e6", "1e3", "1000", "1000000", "10e3", "42"}
     bad = []
     for fn in ("ai_load_profile.py", "hess_sim.py", "smart_controller.py", "run_experiment.py",
-               "run_experiment2.py", "results_io.py"):
+               "run_experiment2.py", "results_io.py", "run_experiment3_sim.py", "run_experiment3_econ.py"):
         for line, tok in _number_tokens(os.path.join(SRC, fn)):
             if tok in banned:
                 bad.append(f"{fn}:{line} {tok}")
@@ -359,6 +365,385 @@ def test_exp3_lfp_life_rule():
         assert C.lfp_life_years(efc_cycles) == min(15.0, 6000.0 / efc_cycles)
 
 
+# ---------------------------------------------------------------- Exp #3 / #4 config
+def test_exp3_config_inputs():
+    for name in ("LFP_RACK_EUR_PER_KWH", "LFP_AUGMENTATION_EUR_PER_KWH", "SC_MODULE_EUR_PER_KWH",
+                 "DCDC_BESS_EUR_PER_KW", "DCDC_SC_EUR_PER_KW", "AC_COUPLED_TOTAL_EUR_PER_KW",
+                 "FCR_NET_REVENUE_EUR_PER_KW_YR", "DEMAND_CHARGE_EUR_PER_KW_YR", "ETA_SST_FRAC",
+                 "LFP_EFC_LIMIT_CASES", "LFP_CALENDAR_LIFE_YEARS_CASES", "SC_CALENDAR_LIFE_YEARS_CASES"):
+        d = getattr(C, name)
+        assert tuple(d) == C.CASES, name
+        assert d["low"] <= d["base"] <= d["high"], f"{name} not ordered low <= base <= high"
+    lr = C.LFP_LEARNING_FRAC_PER_YR            # low-cost case = fastest decline
+    assert lr["low"] < lr["base"] < lr["high"] < 0
+    assert C.LFP_RACK_EUR_PER_KWH == {"low": 90.0, "base": 135.0, "high": 190.0}
+    assert C.SC_MODULE_EUR_PER_KWH["base"] == 11000.0
+    assert C.ETA_SST_FRAC == {"low": 0.981, "base": 0.9885, "high": 0.991}
+    assert (C.ETA_AC_PCS_FRAC, C.ETA_MV_TRAFO_FRAC) == (0.985, 0.990)
+    assert C.SST_GAP_EUR_PER_KW_IT == -231.0 and abs(C.SST_GAP_EXACT_EUR_PER_KW_IT + 230.825) < 1e-9
+    assert (C.WACC, C.ELECTRICITY_EUR_PER_KWH, C.LOAD_FACTOR, C.HORIZON_YEARS, C.COD_YEAR) == (0.05, 0.135, 0.75, 15, 2029)
+    assert C.LFP_EFC_LIMIT == C.LFP_EFC_LIMIT_CASES["base"] == 6000.0
+    assert C.LFP_CALENDAR_LIFE_YEARS == C.LFP_CALENDAR_LIFE_YEARS_CASES["base"] == 15.0
+    assert C.RAMP_SWEEP_MW_PER_S == (0.1, 0.2, 0.5, 1.0, 2.0)
+    assert C.GB200_SMOOTHING_ENERGY_OVERHEAD_FRAC == 0.105
+    assert C.TAU_SWEEP_FINE_S == (1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 30.0, 45.0,
+                                   60.0, 90.0, 120.0, 180.0, 240.0)
+    assert C.TAU_SWEEP_CHECK_S in C.TAU_SWEEP_FINE_S and C.LPF_TAU_S == C.TAU_SWEEP_CHECK_S
+    assert set(C.AC_LPF_TAU_CANDIDATES_S) <= set(C.TAU_SWEEP_FINE_S)
+    assert abs(C.discount_factor(15) - 1.05 ** -15) < 1e-15
+
+
+def test_exp3_life_helpers_generalised():
+    # defaults unchanged (Base)
+    assert C.lfp_life_years(1000.0) == 6.0 and C.lfp_life_years(100.0) == 15.0 and C.lfp_life_years(0.0) == 15.0
+    for case in C.CASES:
+        cal, lim = C.LFP_CALENDAR_LIFE_YEARS_CASES[case], C.LFP_EFC_LIMIT_CASES[case]
+        for efc_yr in (0.0, 100.0, 500.0, 1000.0, 3000.0):
+            got = C.lfp_life_years(efc_yr, cal, lim)
+            assert got == (cal if efc_yr <= 0 else min(cal, lim / efc_yr)), (case, efc_yr)
+    assert C.sc_life_years(1.0e5) == min(C.SC_CALENDAR_LIFE_YEARS_CASES["base"], C.SC_CYCLE_LIFE_CYCLES / 1.0e5)
+    assert C.sc_life_years(0.0, 12.0) == 12.0
+
+
+# ---------------------------------------------------------------- Exp #3 simulations
+@lru_cache(maxsize=1)
+def _exp3():
+    t_s, p_mw = _profile()
+    sweep = ex3.compute_tau_sweep(t_s, p_mw)
+    return sweep, ex3.compute_ac_vs_dc(t_s, p_mw, sweep)
+
+
+def _dc_independent_checks(tag, r, margins_d):
+    """Independent re-computation for a DC-coupled two-stage run (smart_controller model)."""
+    cfg, dt_s = r["cfg"], r["dt_s"]
+    # bus identity per step from the logged V_dc series
+    e_cap_j = 0.5 * cfg.c_dc_f * np.append(r["v_dc_v"], np.sqrt(2 * r["e_cap_end_j"] / cfg.c_dc_f)) ** 2
+    net_w = r["p_sst_w"] + r["p_bess_w"] + r["p_sc_w"] - r["p_load_w"] - r["p_chop_w"]
+    thr_j = (np.abs(r["p_sst_w"]) + np.abs(r["p_bess_w"]) + np.abs(r["p_sc_w"]) + r["p_load_w"] + r["p_chop_w"]).sum() * dt_s
+    assert abs(np.diff(e_cap_j) - net_w * dt_s).max() / thr_j < C.TOL_ENERGY_REL, f"{tag}: bus identity"
+    # losses and internal energy recomputed from terminal power
+    pib_w, lbc_w, lbl_w = _two_stage(r["p_bess_w"], cfg.bess_eta_conv_frac, cfg.bess_eta_cell_frac)
+    pis_w, lsc_w, lsl_w = _two_stage(r["p_sc_w"], cfg.sc_eta_conv_frac, cfg.sc_eta_cell_frac)
+    losses_j = (lbc_w + lbl_w + lsc_w + lsl_w).sum() * dt_s
+    d_est_j = (r["e_bess_end_j"] - r["e_bess_j"][0]) + (r["e_sc_end_j"] - r["e_sc_j"][0])
+    d_est_rec_j = -(pib_w.sum() + pis_w.sum()) * dt_s
+    d_ecap_j = r["e_cap_end_j"] - r["e_cap0_j"]
+    sys_err = abs(d_ecap_j + d_est_j - ((r["p_sst_w"] - r["p_load_w"] - r["p_chop_w"]).sum() * dt_s - losses_j))
+    assert sys_err / thr_j < C.TOL_ENERGY_REL, f"{tag}: system balance {sys_err / thr_j:.2e}"
+    assert abs(d_est_j - d_est_rec_j) / thr_j < C.TOL_ENERGY_REL, f"{tag}: internal energy reconstruction"
+    assert r["energy_balance"]["max_rel_err"] < C.TOL_ENERGY_REL
+    assert abs(losses_j / C.J_PER_KWH - r["metrics"]["e_loss_hess_kwh"]) < 1e-9 * max(1.0, losses_j), f"{tag}: logged losses"
+    # 2C, SoC incl. final sample, margin
+    assert np.abs(r["p_bess_w"]).max() <= cfg.bess_max_c_rate * cfg.bess_e_mwh * C.W_PER_MW * (1 + 1e-9), f"{tag}: 2C"
+    eb_j = np.append(r["e_bess_j"], r["e_bess_end_j"]) / r["e_bess_rated_j"]
+    es_j = np.append(r["e_sc_j"], r["e_sc_end_j"]) / r["e_sc_rated_j"]
+    assert eb_j.min() >= C.BESS_SOC_MIN - SOC_SLACK_PCT and eb_j.max() <= C.BESS_SOC_MAX + SOC_SLACK_PCT, f"{tag}: BESS SoC"
+    assert es_j.min() >= C.SC_SOC_MIN - SOC_SLACK_PCT and es_j.max() <= C.SC_SOC_MAX + SOC_SLACK_PCT, f"{tag}: SC SoC"
+    assert min(margins_d.values()) >= C.SIZING_MARGIN - TOL_MARGIN_CHECK, f"{tag}: margin {margins_d}"
+
+
+def test_exp3_tau_sweep_designs():
+    sweep, _ = _exp3()
+    assert len(sweep) == 2 * len(C.TAU_SWEEP_FINE_S)
+    n_ok = 0
+    for (ctrl, tau_s), pt in sweep.items():
+        tag = f"{ctrl} tau={tau_s}"
+        if pt["result"] is None:                      # reported, never hidden
+            assert pt["status"].startswith("INFEASIBLE"), tag
+            continue
+        run = pt["result"]["run"]
+        assert run["cfg"].lpf_tau_s == tau_s and run["cfg"].controller == ctrl
+        _dc_independent_checks(tag, run, pt["result"]["margins"])
+        m = run["metrics"]
+        assert pt["status"] == feasibility(m)[0] or pt["status"] == ex3.STATUS_NOT_CONVERGED
+        if pt["status"] == "FEASIBLE":
+            n_ok += 1
+            assert m["t_outside_window_s"] == 0 and m["e_chopper_kwh"] <= C.TOL_STATUS_KWH
+            assert m["v_dc_min_v"] >= C.V_DC_MIN_V and m["v_dc_max_v"] <= C.V_DC_MAX_V
+            assert m["e_unserved_kwh"] <= C.TOL_STATUS_KWH
+    assert n_ok > 0
+
+
+def _cfg_from_row(row):
+    """Design (ratings as written to CSV) -> smart_controller config with every limit active."""
+    return replace(smc.HessConfig(), controller=row["controller"], lpf_tau_s=float(row["tau_s"]),
+                   sst_ramp_mw_per_s=float(row["sst_ramp_mw_per_s"]), bess_e_mwh=float(row["bess_e_rated_mwh"]),
+                   sc_e_kwh=float(row["sc_e_rated_kwh"]), sc_p_max_mw=float(row["sc_p_rated_mw"]))
+
+
+@lru_cache(maxsize=4)
+def _repeat_run(csv_name, ctrl, tau_s, n_periods):
+    row = next(r for r in ex3.read_csv_rows(csv_name) if r["controller"] == ctrl and float(r["tau_s"]) == tau_s)
+    t_s, p_mw = _profile()
+    tt_s, pp_mw = ex3.tile_profile(t_s, p_mw, n_periods)
+    return row, smc.simulate(tt_s, pp_mw, _cfg_from_row(row))
+
+
+def _assert_converged(tag, run, n_periods):
+    """Limit cycle (geometric-extrapolation criterion): drift contracting (r < 1) and extrapolated remaining offset
+    < PERIODIC_DRIFT_TOL_FRAC x usable window for BESS and SC; sizing needs settled; tail-adjusted margin >= 1.10."""
+    conv = ex3.convergence(run, n_periods)
+    assert conv["converged"], f"{tag}: not converged: {conv['reason']}"
+    for key in ("bess", "sc"):
+        r = conv[f"r_{key}"]
+        assert r < 1.0, f"{tag}: {key} decay ratio {r}"
+        assert abs(conv[f"tail_{key}_kwh"]) < conv[f"tol_{key}_kwh"], f"{tag}: {key} extrapolated offset"
+    assert conv["r_need"] < 1.0, f"{tag}: need decay ratio {conv['r_need']}"
+    assert min(conv["margins_eff"].values()) >= C.SIZING_MARGIN - TOL_MARGIN_CHECK, f"{tag}: tail-adjusted margin {conv['margins_eff']}"
+    return conv
+
+
+def _check_periodic_csv(csv_name, ramp_mw_per_s):
+    """Every row of a periodic sweep CSV, re-simulated from the CSV ratings over n_repeat_periods back-to-back periods."""
+    rows = ex3.read_csv_rows(csv_name)
+    assert len(rows) == 2 * len(C.TAU_SWEEP_FINE_S)
+    n_ok = 0
+    for row in rows:
+        ctrl, tau_s = row["controller"], float(row["tau_s"])
+        tag = f"{csv_name} {ctrl} tau={tau_s}"
+        assert float(row["sst_ramp_mw_per_s"]) == ramp_mw_per_s, tag
+        if row["bess_e_rated_mwh"] == "":
+            assert row["status"].startswith("INFEASIBLE"), tag
+            continue
+        n = int(row["n_repeat_periods"])
+        _, run = _repeat_run(csv_name, ctrl, tau_s, n)
+        st_n, _ = ex3.repeat_status(run["metrics"])
+        if row["status"] != "FEASIBLE":
+            assert row["status"].startswith("INFEASIBLE") and "repeated operation" in row["status"], tag
+            assert st_n != "FEASIBLE" or not ex3.convergence(run, n)["converged"], f"{tag}: CSV infeasible but run is periodic"
+            continue
+        n_ok += 1
+        assert st_n == "FEASIBLE", f"{tag}: not repeat-feasible"
+        _dc_independent_checks(tag, run, smc.margins(run))             # balance, 2C, SoC incl. final, margin >= 1.10
+        ramp_run = np.abs(np.diff(run["p_sst_w"])).max() / run["dt_s"] / C.W_PER_MW
+        assert ramp_run <= ramp_mw_per_s * (1 + 1e-9), f"{tag}: ramp {ramp_run}"
+        _assert_converged(tag, run, n)
+        rm = ex3.repeat_metrics(run, n)
+        for k in ("repeat_v_dc_min_worst_v", "repeat_sc_soc_min_worst_pct", "repeat_sc_soc_max_worst_pct", "repeat_e_chopper_kwh",
+                  "periodic_drift_kwh_per_period", "e_bess_throughput_ss_kwh", "e_sc_throughput_ss_kwh",
+                  "e_loss_hess_ss_kwh", "e_cross_ss_kwh", "delta_e_stored_ss_kwh", "period_duration_ss_s"):
+            assert abs(rm[k] - float(row[k])) <= 1e-6 * max(1.0, abs(rm[k])), f"{tag}: CSV {k}"
+        assert abs(float(row["period_duration_ss_s"]) - run["dt_s"] * len(run["v_dc_v"]) / n) < 1e-9, tag
+        m = run["metrics"]
+        assert m["t_outside_window_s"] == 0 and m["e_chopper_kwh"] <= C.TOL_STATUS_KWH, tag
+        assert m["v_dc_min_v"] >= C.V_DC_MIN_V and m["v_dc_max_v"] <= C.V_DC_MAX_V, tag
+        assert m["e_unserved_kwh"] <= C.TOL_STATUS_KWH, tag
+    assert n_ok > 0
+
+
+def test_exp3_regime1_periodic_designs():
+    """Regime 1 (0.5 MW/s): all 30 rows of exp3_tau_sweep_c1_c2.csv (limit-cycle sizing). Runtime ~5 min."""
+    _check_periodic_csv(C.TAU_SWEEP_REGIME1_CSV, C.SST_RAMP_MW_PER_S)
+
+
+def test_exp3_regime2_designs():
+    """Regime 2 (0.1 MW/s): all 30 rows of exp3_tau_sweep_0p1mws.csv. Checks per FEASIBLE row: independent energy balance /
+    bus identity, 2C, SoC incl. final, margin >= 1.10 on the whole converged run AND tail-adjusted, ramp <= limit,
+    convergence (r < 1, extrapolated offset < tol), SS columns and period duration reproduced. Runtime ~10 min."""
+    assert C.SST_RAMP_REGIME2_MW_PER_S < C.SST_RAMP_MW_PER_S
+    _check_periodic_csv(C.TAU_SWEEP_REGIME2_CSV, C.SST_RAMP_REGIME2_MW_PER_S)
+
+
+def test_exp3_periodic_recompute():
+    """From-scratch recomputation of the periodic sizing (status and ratings must equal the CSV): Regime 1 C1 tau = 5 s
+    and Regime 2 C2 tau = 30 s. Also: the single-period sizing (compute_tau_sweep) still reproduces Exp #2 at tau = 5 s
+    exactly (test_exp3_tau5_reproduces_exp2). Runtime ~2 min."""
+    t_s, p_mw = _profile()
+    for csv_name, ramp, ctrl, tau_s in ((C.TAU_SWEEP_REGIME1_CSV, C.SST_RAMP_MW_PER_S, "C1", 5.0),
+                                        (C.TAU_SWEEP_REGIME2_CSV, C.SST_RAMP_REGIME2_MW_PER_S, "C2", 30.0)):
+        pt = ex3.periodic_point(t_s, p_mw, ctrl, tau_s, ramp)
+        row = next(r for r in ex3.read_csv_rows(csv_name) if r["controller"] == ctrl and float(r["tau_s"]) == tau_s)
+        assert pt["status"] == row["status"], f"{csv_name}: status {pt['status']} != CSV {row['status']}"
+        assert abs(pt["result"]["sc_kwh"] / float(row["sc_e_rated_kwh"]) - 1) < 1e-8
+        assert abs(pt["result"]["bess_mwh"] / float(row["bess_e_rated_mwh"]) - 1) < 1e-8
+
+
+def test_exp3_tau5_reproduces_exp2():
+    sweep, _ = _exp3()
+    res2 = _runs2()[0]
+    for ctrl in smc.CONTROLLERS:
+        a, b = sweep[(ctrl, C.TAU_SWEEP_CHECK_S)]["result"]["run"], res2[ctrl]
+        for k in ("v_dc_v", "p_sst_w", "p_bess_w", "p_sc_w", "e_bess_j", "e_sc_j"):
+            assert np.array_equal(a[k], b[k]), f"{ctrl} {k} differs from Exp #2"
+        assert a["cfg"].bess_e_mwh == b["cfg"].bess_e_mwh and a["cfg"].sc_e_kwh == b["cfg"].sc_e_kwh
+    t_s, p_mw = _profile()
+    rows = [ex3.sweep_row(c, tau_s, sweep[(c, tau_s)], duration_s(t_s)) for c in smc.CONTROLLERS for tau_s in C.TAU_SWEEP_FINE_S]
+    ex3.assert_reproduces_exp2(rows)
+
+
+def _ac_independent_checks(tag, r, margins_d, check_margin):
+    cfg, dt_s = r["cfg"], r["dt_s"]
+    e_cap_j = 0.5 * cfg.c_dc_f * np.append(r["v_dc_v"], np.sqrt(2 * r["e_cap_end_j"] / cfg.c_dc_f)) ** 2
+    net_w = r["p_sst_w"] - r["p_load_w"] - r["p_chop_w"]                # bus has NO storage term
+    thr_j = (np.abs(r["p_grid_w"]) + np.abs(r["p_sst_w"]) + np.abs(r["p_bess_w"]) + np.abs(r["p_sc_w"])
+             + r["p_load_w"] + r["p_chop_w"]).sum() * dt_s
+    assert abs(np.diff(e_cap_j) - net_w * dt_s).max() / thr_j < C.TOL_ENERGY_REL, f"{tag}: bus identity"
+    # node balance and SST efficiency
+    assert np.abs(r["p_grid_w"] + r["p_bess_w"] + r["p_sc_w"] - r["p_sst_in_w"]).max() < 1e-6 * C.W_PER_MW
+    assert np.allclose(r["p_sst_w"], cfg.sst_eta_frac * r["p_sst_in_w"], rtol=1e-12, atol=0.0)
+    # storage chains recomputed: node -> trafo -> PCS -> cell
+    def chain(p_w, eta_cell_frac):
+        p_int_w, loss_w = p_w.copy(), np.zeros_like(p_w)
+        for eta_frac in (cfg.trafo_eta_frac, cfg.pcs_eta_frac, eta_cell_frac):
+            nxt_w = np.where(p_int_w >= 0, p_int_w / eta_frac, p_int_w * eta_frac)
+            loss_w += nxt_w - p_int_w
+            p_int_w = nxt_w
+        return p_int_w, loss_w
+    pib_w, lb_w = chain(r["p_bess_w"], cfg.bess_eta_cell_frac)
+    pis_w, ls_w = chain(r["p_sc_w"], cfg.sc_eta_cell_frac)
+    assert min(lb_w.min(), ls_w.min()) >= 0 and r["p_loss_sst_w"].min() >= -1e-9
+    losses_j = (lb_w + ls_w + r["p_loss_sst_w"]).sum() * dt_s
+    d_est_j = (r["e_bess_end_j"] - r["e_bess_j"][0]) + (r["e_sc_end_j"] - r["e_sc_j"][0])
+    assert abs(d_est_j + (pib_w.sum() + pis_w.sum()) * dt_s) / thr_j < C.TOL_ENERGY_REL, f"{tag}: internal energy"
+    d_ecap_j = r["e_cap_end_j"] - r["e_cap0_j"]
+    sys_err = abs(d_ecap_j + d_est_j - ((r["p_grid_w"] - r["p_load_w"] - r["p_chop_w"]).sum() * dt_s - losses_j))
+    assert sys_err / thr_j < C.TOL_ENERGY_REL, f"{tag}: system balance {sys_err / thr_j:.2e}"
+    assert r["energy_balance"]["max_rel_err"] < C.TOL_ENERGY_REL
+    assert r["p_grid_w"].min() >= 0                                           # no export to the MV grid
+    assert np.abs(np.diff(r["p_grid_w"])).max() / dt_s <= cfg.grid_ramp_mw_per_s * C.W_PER_MW * (1 + 1e-9), f"{tag}: grid ramp"
+    if cfg.storage_on:
+        assert np.abs(r["p_bess_w"]).max() <= cfg.bess_max_c_rate * cfg.bess_e_mwh * C.W_PER_MW * (1 + 1e-9), f"{tag}: 2C"
+        eb = np.append(r["e_bess_j"], r["e_bess_end_j"]) / r["e_bess_rated_j"]
+        es = np.append(r["e_sc_j"], r["e_sc_end_j"]) / r["e_sc_rated_j"]
+        assert eb.min() >= C.BESS_SOC_MIN - SOC_SLACK_PCT and eb.max() <= C.BESS_SOC_MAX + SOC_SLACK_PCT, f"{tag}: BESS SoC"
+        assert es.min() >= C.SC_SOC_MIN - SOC_SLACK_PCT and es.max() <= C.SC_SOC_MAX + SOC_SLACK_PCT, f"{tag}: SC SoC"
+        if check_margin:
+            assert min(margins_d.values()) >= C.SIZING_MARGIN - TOL_MARGIN_CHECK, f"{tag}: margin {margins_d}"
+    else:
+        assert not np.any(r["p_bess_w"]) and not np.any(r["p_sc_w"])
+
+
+def test_exp3_ac_vs_dc_runs():
+    sweep, ac = _exp3()
+    n_case_i = n_case_ii = 0
+    for key, (run, margins_d, status) in ac["ac_runs"].items():
+        case, tau_s, sst_tau_s, scale_frac = key
+        tag = f"AC-{case} tau={tau_s} sst_tau={sst_tau_s} x{scale_frac}"
+        _ac_independent_checks(tag, run, margins_d, check_margin=(case == "ii"))
+        m = run["metrics"]
+        assert status == feasibility(m)[0] or status == ex3.STATUS_NOT_CONVERGED
+        if status == "FEASIBLE":
+            assert m["t_outside_window_s"] == 0 and m["e_chopper_kwh"] <= C.TOL_STATUS_KWH
+            assert m["v_dc_min_v"] >= C.V_DC_MIN_V and m["v_dc_max_v"] <= C.V_DC_MAX_V
+        if case == "i":
+            n_case_i += 1
+            # SST ramp limit kept: storage on the AC side cannot bypass it -> Scenario-A-like, for ANY size
+            assert status != "FEASIBLE" and m["v_dc_min_v"] < C.V_UVLO_V and m["e_unserved_kwh"] > C.TOL_STATUS_KWH
+            assert m["sst_ramp_max_mw_per_s"] <= run["cfg"].sst_ramp_mw_per_s * (1 + 1e-6)
+        else:
+            n_case_ii += 1
+            assert m["sst_ramp_max_mw_per_s"] > run["cfg"].grid_ramp_mw_per_s   # SST carries the full transient
+    assert n_case_i == len(C.AC_CASE_I_STORAGE_SCALE_FRAC)
+    assert n_case_ii == len(C.AC_LPF_TAU_CANDIDATES_S) + len(C.AC_SST_TAU_VARIANTS_S)
+    # case (i) behaves like Scenario A (same metrics within a few %, grid-side ramp differs by 1/ETA_SST)
+    mA = _runs()[0]["A"]["metrics"]
+    for key, (run, _, _) in ac["ac_runs"].items():
+        if key[0] == "i":
+            m = run["metrics"]
+            assert abs(m["v_dc_min_v"] - mA["v_dc_min_v"]) < 0.02 * mA["v_dc_min_v"]
+            assert abs(m["e_unserved_kwh"] - mA["e_unserved_kwh"]) < 0.10 * mA["e_unserved_kwh"]
+    # DC reference rows exist for C1 and C2 at tau = 5 s and equal Exp #2 designs
+    rows = {r["case_id"]: r for r in ac["rows"]}
+    for ctrl in smc.CONTROLLERS:
+        row = rows[f"DC-{ctrl}-tau{C.LPF_TAU_S:g}"]
+        assert row["bess_e_rated_mwh"] == _runs2()[0][ctrl]["cfg"].bess_e_mwh
+    for r in ac["rows"]:
+        assert r["energy_balance_rel_err"] < C.TOL_ENERGY_REL, r["case_id"]
+        if r["coupling"] == "AC" and r["case"] == "AC-ii":
+            assert r["sizing_margin_bess"] >= C.SIZING_MARGIN - TOL_MARGIN_CHECK, r["case_id"]
+
+
+def test_exp3_econ_independent_recompute():
+    """Independent re-implementation (no import of run_experiment3_econ) of two econ rows from config + sim CSVs:
+    Base C2 @ decision-rule tau (HESS-basis TCO) and the headline DC-vs-AC row (AC-ii tau 5 s / SST 2 ms vs DC-C1 @ 5 s,
+    system basis). Compared with the econ CSVs at relative tolerance 1e-9."""
+    import csv
+
+    def read(name):
+        with open(os.path.join(SRC, "..", "results", name)) as fh:
+            return list(csv.DictReader(fh))
+    sweep = {(r["controller"], float(r["tau_s"])): r for r in read("exp3_tau_sweep_c1_c2.csv")}
+    phys = {r["case_id"]: r for r in read("exp3_ac_vs_dc_physics.csv")}
+    duty = sum(C.DUTY_TIME_MIX_FRAC["base"][m] * C.DUTY_STRESS_FRAC_PER_MODE[m] for m in C.DUTY_MODES)
+    ann_y = sum((1.0 + C.WACC) ** (-t) for t in range(1, C.HORIZON_YEARS + 1))
+    p_it_kw = C.P_IT_MW * C.KW_PER_MW
+
+    def units(life_y, price_at, first_cost):
+        times, k = [], 1
+        while k * life_y < C.HORIZON_YEARS - 1e-9:
+            times.append(k * life_y)
+            k += 1
+        repl = sum(price_at(t) * (1.0 + C.WACC) ** (-t) for t in times)
+        t_last = times[-1] if times else 0.0
+        last_cost = price_at(t_last) if times else first_cost
+        resid = max(0.0, t_last + life_y - C.HORIZON_YEARS) / life_y * last_cost * (1.0 + C.WACC) ** (-C.HORIZON_YEARS)
+        return repl, resid
+
+    def tco_row(r, coupling, system, ss=False):
+        dur = float(r["period_duration_ss_s"]) if ss else float(r["profile_duration_s"])   # steady-state period (periodic) vs single run
+        k_year = C.HOURS_PER_YEAR * C.S_PER_H / dur
+        k_sst = C.HOURS_PER_YEAR * C.S_PER_H / float(r["profile_duration_s"])             # SST-pass energy is a single-period quantity
+        e_b_kwh, p_b_kw = float(r["bess_e_rated_mwh"]) * C.KWH_PER_MWH, float(r["bess_p_rated_mw"]) * C.KW_PER_MW
+        e_sc, p_sc_kw = float(r["sc_e_rated_kwh"]), float(r["sc_p_rated_mw"]) * C.KW_PER_MW
+        pc_b = (C.DCDC_BESS_EUR_PER_KW["base"] if coupling == "DC" else C.AC_COUPLED_TOTAL_EUR_PER_KW["base"]) * p_b_kw
+        pc_s = (C.DCDC_SC_EUR_PER_KW["base"] if coupling == "DC" else C.AC_COUPLED_TOTAL_EUR_PER_KW["base"]) * p_sc_kw
+        cap_b, cap_s = C.LFP_RACK_EUR_PER_KWH["base"] * e_b_kwh, C.SC_MODULE_EUR_PER_KWH["base"] * e_sc
+        sfx = "_ss" if ss else ""   # Regime 2: converged steady-state throughput / loss columns
+        efc = float(r[f"e_bess_throughput{sfx}_kwh"]) * k_year * duty / (2.0 * e_b_kwh)
+        life_b = min(C.LFP_CALENDAR_LIFE_YEARS, C.LFP_EFC_LIMIT / efc)
+        cyc = float(r[f"e_sc_throughput{sfx}_kwh"]) * k_year * duty / (2.0 * e_sc)
+        life_s = min(C.SC_CALENDAR_LIFE_YEARS_CASES["base"], C.SC_CYCLE_LIFE_CYCLES / cyc)
+        learn = lambda t: (1.0 + C.LFP_LEARNING_FRAC_PER_YR["base"]) ** min(t, C.LFP_LEARNING_LAST_YEAR - C.LFP_LEARNING_FIRST_YEAR)
+        rep_b, res_b = units(life_b, lambda t: C.LFP_AUGMENTATION_EUR_PER_KWH["base"] * e_b_kwh * learn(t), cap_b)
+        rep_s, res_s = units(life_s, lambda t: cap_s, cap_s)
+        if coupling == "DC":
+            loss_storage = float(r["e_loss_hess_ss_kwh" if ss else "e_loss_adj_hess_kwh"]) * k_year * duty
+            sst_kwh = float(r["e_sst_kwh"])
+        else:
+            loss_storage = (float(r["e_loss_system_adj_kwh"]) - float(r["e_loss_sst_kwh"])) * k_year * duty
+            sst_kwh = float(r["e_sst_out_kwh"])
+        loss_kwh = loss_storage
+        if system:
+            loss_kwh += sst_kwh * (1.0 / C.ETA_SST_FRAC["base"] - 1.0) * k_sst * C.LOAD_FACTOR
+        om = (C.OM_BESS_FRAC_PER_YR * cap_b + C.OM_SC_FRAC_PER_YR * cap_s
+              + C.OM_POWER_ELECTRONICS_FRAC_PER_YR * (pc_b + pc_s)) * ann_y
+        total = cap_b + cap_s + pc_b + pc_s + rep_b + rep_s - C.RESIDUAL_CREDIT_IN_BASE_FLAG * (res_b + res_s) + loss_kwh * C.ELECTRICITY_EUR_PER_KWH * ann_y + om
+        return total / p_it_kw
+    # (1) Base C2 at the decision-rule tau
+    taus = sorted(t for (c, t) in sweep if c == "C2")
+    vals = [tco_row(sweep[("C2", t)], "DC", False, ss=True) for t in taus]
+    tau_dec = next(t for t, v in zip(taus, vals) if v <= min(vals) * (1.0 + C.TAU_DECISION_TOL_FRAC))
+    row = [r for r in read("exp3_tco_tau_sweep.csv")
+           if r["controller"] == "C2" and r["duty_case"] == "base" and int(r["is_tau_decision_rule_2pct_flag"]) == 1]
+    assert len(row) == 1 and float(row[0]["tau_s"]) == tau_dec, "decision-rule tau differs"
+    v_csv, v_ind = float(row[0]["tco_total_eur_per_kw_it"]), vals[taus.index(tau_dec)]
+    assert abs(v_csv - v_ind) <= 1e-9 * abs(v_ind), (v_csv, v_ind)
+    # (1b) Regime 2 (0.1 MW/s, periodic sizing, steady-state columns): Base C1 and C2 at the decision-rule tau,
+    # INFEASIBLE points excluded from the selection
+    r2 = {(r["controller"], float(r["tau_s"])): r for r in read(C.TAU_SWEEP_REGIME2_CSV)}
+    for ctrl in ("C1", "C2"):
+        t2 = sorted(t for (c, t), r in r2.items() if c == ctrl and r["status"] == "FEASIBLE")
+        v2 = [tco_row(r2[(ctrl, t)], "DC", False, ss=True) for t in t2]
+        tau2 = next(t for t, v in zip(t2, v2) if v <= min(v2) * (1.0 + C.TAU_DECISION_TOL_FRAC))
+        row2 = [r for r in read("exp3_tco_tau_sweep_0p1mws.csv")
+                if r["controller"] == ctrl and r["duty_case"] == "base" and r["is_tau_decision_rule_2pct_flag"] == "1"]
+        assert len(row2) == 1 and float(row2[0]["tau_s"]) == tau2, ("R2 decision tau", ctrl)
+        ref2 = v2[t2.index(tau2)]
+        assert abs(float(row2[0]["tco_total_eur_per_kw_it"]) - ref2) <= 1e-9 * abs(ref2), ("R2", ctrl)
+        assert all(r["tco_total_eur_per_kw_it"] == "" for r in read("exp3_tco_tau_sweep_0p1mws.csv")
+                   if r["status"] != "FEASIBLE")
+    # (2) headline DC-vs-AC row (system basis)
+    t_ac = tco_row(phys["AC-ii-tau5-sst2ms-x1"], "AC", True)
+    t_dc = tco_row(sweep[("C1", 5.0)], "DC", True, ss=True)
+    hl = [r for r in read("exp3_dc_vs_ac_tco.csv")
+          if r["record_type"] == "dc_vs_ac" and r["comparison_role"] == "headline_coupling_effect"
+          and r["duty_case"] == "base"]
+    assert len(hl) == 1
+    for key, ind in (("comparison_basis_tco_ac_eur_per_kw_it", t_ac), ("comparison_basis_tco_dc_eur_per_kw_it", t_dc),
+                     ("saving_dc_vs_ac_eur_per_kw_it", t_ac - t_dc)):
+        assert abs(float(hl[0][key]) - ind) <= 1e-9 * abs(ind), (key, hl[0][key], ind)
+
+
 def _info():
     lines = []
     r1, _ = _runs()
@@ -374,6 +759,24 @@ def _info():
     m1, m2 = (_runs2()[0][n]["metrics"] for n in ("C1", "C2"))
     lines.append(f"  [info] C2 vs C1 HESS losses raw {m2['e_loss_hess_kwh']:.3f} vs {m1['e_loss_hess_kwh']:.3f} kWh, "
                  f"equal-end-state {m2['e_loss_adj_hess_kwh']:.3f} vs {m1['e_loss_adj_hess_kwh']:.3f} kWh")
+    sweep, ac = _exp3()
+    n_feas = sum(pt["status"] == "FEASIBLE" for pt in sweep.values())
+    lines.append(f"  [info] Exp #3 tau sweep: {n_feas}/{len(sweep)} points FEASIBLE")
+    r2 = ex3.read_csv_rows(C.TAU_SWEEP_REGIME2_CSV)
+    lines.append(f"  [info] Exp #3 Regime 2 ({C.SST_RAMP_REGIME2_MW_PER_S} MW/s, limit-cycle sizing): "
+                 f"{sum(r['status'] == 'FEASIBLE' for r in r2)}/{len(r2)} points FEASIBLE")
+    r1 = ex3.read_csv_rows(C.TAU_SWEEP_REGIME1_CSV)
+    lines.append(f"  [info] Exp #3 Regime 1 periodic sweep: {sum(r['status'] == 'FEASIBLE' for r in r1)}/{len(r1)} points FEASIBLE")
+    e2 = {r["controller"]: r for r in ex3.read_csv_rows("exp2_c1_vs_c2.csv")}
+    for r in r1:
+        if r["tau_s"] == C.TAU_SWEEP_CHECK_S:
+            d = {k: 100 * (r[k] / e2[r["controller"]][k] - 1) for k in ("bess_e_rated_mwh", "sc_e_rated_kwh", "sc_p_rated_mw")}
+            lines.append(f"  [info] periodic R1 vs Exp #2 at tau = 5 s, {r['controller']}: " +
+                         ", ".join(f"{k} {v:+.2f} %" for k, v in d.items()))
+    for r in ac["rows"]:
+        if r["coupling"] == "AC":
+            lines.append(f"  [info] {r['case_id']}: {r['status']}; V_dc {r['v_dc_min_v']:.1f}-{r['v_dc_max_v']:.1f} V, "
+                         f"unserved {r['e_unserved_kwh']:.2f} kWh, balance err {r['energy_balance_rel_err']:.1e}")
     return lines
 
 
