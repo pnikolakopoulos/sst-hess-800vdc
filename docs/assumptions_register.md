@@ -116,3 +116,28 @@ Research by data-researcher, 2026-12-09 (web, read-only). Several primary pages 
 
 **Reporting rule, Chief Engineer (2026-12-09): role of the AC-coupled HESS.**
 The conventional AC-coupled storage (MV 20 kV AC or 400–415 V AC UPS level) is kept in this study **only as a Legacy Reference Benchmark**, like the GB200 software-smoothing benchmark. Its purpose is to show the total transition gain to the 800 V DC-HESS architecture with C2 @ τ\*: **+81.8 €/kW IT** (Base), of which **+34.9 €/kW IT** is the pure, like-for-like coupling effect. This gain is **not** credited automatically to the strictly like-for-like SST gap of **−230.8 €/kW IT** (Project 1, NPV C − B), because a conventional 800 V DC chain (50 Hz transformer + rectifier) can also use DC-side HESS if it adds an AFE, at extra cost. The credited figures above (≈ −196.0 and ≈ −149.0 €/kW IT) are therefore upper-bound illustrations for a passive-rectifier baseline only, not the headline SST gap.
+
+## 10. Exp #4 econ / 4D (Dual-Use) inputs (econ-modeler, 2026-12-09; config.py block "Exp #4 econ / 4D", append-only)
+
+All provisional until `physics-auditor` PASS. Existing prices (LFP, PCS, SC, O&M, lives, WACC, electricity, FCR and demand-charge revenue) are re-used from sections 1 to 6 unchanged.
+
+| Parameter | Unit | Low / Base / High | Source | Year | Confidence |
+|---|---|---|---|---|---|
+| FCR energy reservoir (LER) per direction per MW offered, `FCR_LER_ENERGY_H_PER_DIRECTION` | h (= MWh/MW) | 0.25 | Chief Engineer instruction: German / ENTSO-E 15-min LER requirement (ENTSO-E SO GL (EU) 2017/1485 Art. 156; German TSO FCR prequalification conditions). Not re-verified against the primary text by econ-modeler | 2026 | Medium (verify) |
+| FCR throughput (charge + discharge) per MW offered, `FCR_THROUGHPUT_MWH_PER_MW_YR` | MWh/MW-yr | 600 / 1000 / 1500 | NO SOURCE (engineering estimate): about 0.11 x P_nom mean absolute activation incl. SoC restoration | 2026 | Low-Estimate |
+| Peak-shave energy duration per MW shaved, `PEAK_SHAVE_ENERGY_H_PER_MW` | h | 0.5 / 1.0 / 2.0 | NO SOURCE (engineering estimate) | 2026 | Low-Estimate |
+| Peak-shave full discharge events per year, `PEAK_SHAVE_EVENTS_PER_YR` | 1/yr | 12 / 50 / 250 | NO SOURCE (engineering estimate): 12 = one billing peak per month, 250 = daily on working days | 2026 | Low-Estimate |
+| Peak-shave realisation of the demand charge, `PEAK_SHAVE_REALISATION_FRAC` | 1 | 1.0 | NO SOURCE (engineering estimate); 1.0 = optimistic upper bound | 2026 | Low-Estimate |
+| Peak-shave depth cap, `PEAK_SHAVE_MAX_FRAC_OF_IT` | fraction of P_IT | 0.025 / 0.05 / 0.10 (0.5 / 1 / 2 MW) | NO SOURCE (engineering estimate): flat-topped 15-min demand of an AI-training load. DOMINANT uncertainty of the peak-shave revenue | 2026 | Low-Estimate |
+| Co-optimisation sweep range and step, `DUAL_USE_EXTRA_BESS_MAX_MWH`, `_STEP_MWH` | MWh | 0 to 12, step 0.05 | numerical choice, not physics | 2026 | n/a |
+| Revenue price escalation, `DUAL_USE_PRICE_ESCALATION_FRAC_PER_YR` | 1/yr | 0 | convention: flat real prices, no FCR price cannibalisation (upper-bound feature) | 2026 | n/a |
+
+Case mapping in 4D: pessimistic = low revenue (FCR 18, demand charge 101.6 EUR/kW-yr) + HIGH throughput, duration, events + low cap; optimistic = high revenue (48 / 183) + LOW throughput, duration, events + high cap. Market losses use eta = BESS_ETA_CONV x BESS_ETA_CELL (config), loss / throughput = (1 - eta^2) / (1 + eta^2). Market ratings carry the +10 % sizing margin. Reporting rule: 4D is NOT credited to the like-for-like SST gap (section 9, CE rule 2026-12-09); it is an upper-bound illustration only.
+
+**Approval, Chief Engineer (2026-12-10): Exp #4 results, figures and caveats.**
+The audited Exp #4 results (4A ramp-rate sweep, 4B workloads, 4C N-1/N+1 resilience, 4D Dual-Use; `physics-auditor` PASS for 4A–4D and for figures `outputs/09–11`) are approved as they stand, with no change to code, CSVs or figures. Approved assumptions and caveats:
+1. **Peak-shave depth cap** `PEAK_SHAVE_MAX_FRAC_OF_IT` = 0.5 / 1.0 / 2.0 MW (Low / Base / High, 20 MW IT): approved as a parametric sensitivity assumption, a Fermi engineering estimate (Low-Estimate) with no commercial source.
+2. **FCR LER energy requirement** `FCR_LER_ENERGY_H_PER_DIRECTION` = 0.25 h per direction: recorded as **Medium confidence**. It rests on the ENTSO-E European 15-min requirement for Limited Energy Reservoirs; the original legal PDF was not read directly.
+3. **Technical clarifications kept in all reporting:**
+   - (a) "INFEASIBLE" means "not sizable by the frozen periodic sizing rule", not "no design exists".
+   - (b) The C1 τ\* of 180–240 s lies at the edge of the τ grid: it is a bound, not an interior optimum.

@@ -744,6 +744,188 @@ def test_exp3_econ_independent_recompute():
         assert abs(float(hl[0][key]) - ind) <= 1e-9 * abs(ind), (key, hl[0][key], ind)
 
 
+# ---------------------------------------------------------------- Experiment #4 simulation tests (added; Exp #1-#3 tests above are untouched)
+import ai_load_profile_exp4 as p4  # noqa: E402
+import run_experiment4_sim as ex4  # noqa: E402
+
+
+@lru_cache(maxsize=None)
+def _p4_profile(name):
+    return p4.PROFILES[name]()
+
+
+def _csv4(name):
+    return ex3.read_csv_rows(name)
+
+
+def test_exp4_config_and_literals():
+    assert C.RAMP_SWEEP_MW_PER_S == (0.1, 0.2, 0.5, 1.0, 2.0)
+    assert set(C.TAU_SWEEP_EXP4_S) <= set(C.TAU_SWEEP_FINE_S)
+    assert C.ETA_SST_FRAC["base"] == 0.9885 and C.P_IT_MW == 20.0 and C.DT_S == 1e-3
+    assert C.SC_N1_FACTOR_FRAC == 0.75 and abs(C.SC_N1_FACTOR_FRAC * C.SC_N_PLUS1_FACTOR_FRAC - 1.0) < 1e-15
+    assert abs(C.SC_N_PLUS1_FACTOR_FRAC - 4.0 / 3.0) < 1e-15
+    assert C.ASYNC_N_CLUSTERS * (C.P_IT_MW / C.ASYNC_N_CLUSTERS) == C.P_IT_MW
+    banned = {"640", "640.0", "760", "760.0", "800", "800.0", "835", "835.0", "840", "840.0",
+              "1.10", "1.1", "3.6e6", "3.6e9", "1e6", "1e3", "1000", "1000000", "10e3", "42"}
+    bad = [f"{fn}:{line} {tok}" for fn in ("ai_load_profile_exp4.py", "run_experiment4_sim.py")
+           for line, tok in _number_tokens(os.path.join(SRC, fn)) if tok in banned]
+    assert not bad, f"hard-coded contract literals: {bad}"
+    for _, _, _, ramp, csv_name in C.RESILIENCE_DESIGNS:
+        assert ramp in C.EXP4_REUSE_RAMP_CSV and C.EXP4_REUSE_RAMP_CSV[ramp] == csv_name
+
+
+def test_exp4_profiles():
+    base_mean_mw = p4.baseline_mean_mw()
+    for name in p4.PROFILES:
+        t_s, p_mw = _p4_profile(name)
+        n_per = int(round(C.PROFILE_T_END_S / C.DT_S))
+        assert len(t_s) == n_per + 1 and abs(t_s[1] - t_s[0] - C.DT_S) < 1e-12, name
+        assert p_mw.max() <= C.P_IT_MW + 1e-12 and p_mw.min() > 0.0, name            # IT contract, closed profile
+        if name != C.BASELINE_PROFILE_NAME:
+            assert p_mw[0] == p_mw[-1], f"{name}: not closed"
+            assert abs(np.diff(np.append(p_mw[:-1], p_mw[0])).max()) < C.P_IT_MW, name
+            assert abs(p_mw[:-1].mean() / base_mean_mw - 1.0) < 1e-3, f"{name}: mean load differs from the baseline"
+            again = p4.PROFILES[name]()[1]
+            assert np.array_equal(again, p_mw), f"{name}: not reproducible (fixed seed)"
+    off_s = p4.async_phase_offsets_s()
+    d_s = np.abs(off_s[:, None] - off_s[None, :])
+    d_s = np.minimum(d_s, C.PROFILE_T_END_S - d_s) + np.eye(len(off_s)) * C.PROFILE_T_END_S
+    assert len(off_s) == C.ASYNC_N_CLUSTERS and d_s.min() >= C.ASYNC_MIN_PHASE_SEPARATION_S
+    st_b, st_a, st_i = (p4.load_stats(*_p4_profile(n)) for n in p4.PROFILES)
+    assert st_a["p_load_swing_mw"] < st_b["p_load_swing_mw"] and st_i["p_load_swing_mw"] < st_a["p_load_swing_mw"]
+    assert st_i["p_load_ramp_1s_max_mw_per_s"] < st_b["p_load_ramp_1s_max_mw_per_s"]
+    for kind in ("drops", "mixed"):
+        t_s, p_mw = p4.b2b_profile(kind)
+        assert p_mw.max() <= C.P_IT_MW and t_s[1] - t_s[0] <= C.DT_MAX_S
+
+
+def _check_exp4_periodic_row(tag, row, profile_name):
+    """Re-simulate one FEASIBLE periodic row from its CSV ratings over n_repeat_periods back-to-back periods."""
+    t_s, p_mw = _p4_profile(profile_name)
+    n = int(row["n_repeat_periods"])
+    tt_s, pp_mw = ex3.tile_profile(t_s, p_mw, n)
+    run = smc.simulate(tt_s, pp_mw, _cfg_from_row(row))
+    assert ex3.repeat_status(run["metrics"])[0] == "FEASIBLE", f"{tag}: not repeat-feasible"
+    _dc_independent_checks(tag, run, smc.margins(run))
+    _assert_converged(tag, run, n)
+    assert np.abs(np.diff(run["p_sst_w"])).max() / run["dt_s"] / C.W_PER_MW <= float(row["sst_ramp_mw_per_s"]) * (1 + 1e-9), tag
+    rm = ex3.repeat_metrics(run, n)
+    for k in ("e_bess_throughput_ss_kwh", "e_sc_throughput_ss_kwh", "e_loss_hess_ss_kwh", "repeat_v_dc_min_worst_v"):
+        assert abs(rm[k] - float(row[k])) <= 1e-6 * max(1.0, abs(rm[k])), f"{tag}: CSV {k}"
+    m = run["metrics"]
+    assert m["t_outside_window_s"] == 0 and m["e_chopper_kwh"] <= C.TOL_STATUS_KWH and m["e_unserved_kwh"] <= C.TOL_STATUS_KWH, tag
+    run_1 = smc.simulate(t_s, p_mw, _cfg_from_row(row))
+    assert abs(np.abs(run_1["p_load_dem_w"] - run_1["p_sst_w"]).max() / C.W_PER_MW - float(row["peak_dp_mw"])) < 1e-9, f"{tag}: peak dP"
+
+
+def test_exp4_ramp_sweep_csv():
+    rows = _csv4(C.EXP4_RAMP_CSV)
+    assert len(rows) == len(C.RAMP_SWEEP_MW_PER_S) * len(smc.CONTROLLERS) * len(C.TAU_SWEEP_EXP4_S)
+    for r in rows:
+        assert float(r["sst_ramp_mw_per_s"]) == float(r["ramp_mw_per_s"]) and r["source"]
+        assert r["status"] == "FEASIBLE" or (r["status"].startswith("INFEASIBLE") and r["status_reasons"]), r
+        assert r["dt_s"] == C.DT_S and r["seed"] == C.SEED and r["p_it_mw"] == C.P_IT_MW
+        if r["status"] == "FEASIBLE":
+            assert r["energy_balance_rel_err"] < C.TOL_ENERGY_REL and r["bess_peak_c_rate"] <= C.BESS_C_RATE_MAX * (1 + 1e-9)
+            assert r["periodic_converged"] == 1 and r["sizing_margin_tail_adjusted_min"] >= C.SIZING_MARGIN - TOL_MARGIN_CHECK
+            assert r["repeat_e_chopper_kwh"] <= C.TOL_STATUS_KWH and r["repeat_v_dc_min_worst_v"] >= C.V_DC_MIN_V
+            assert r["repeat_v_dc_max_worst_v"] <= C.V_DC_MAX_V
+    for ramp, csv_name in C.EXP4_REUSE_RAMP_CSV.items():       # reused rows are the audited Exp #3 rows (ratings identical)
+        old = {(r["controller"], r["tau_s"]): r for r in _csv4(csv_name)}
+        for r in (x for x in rows if x["ramp_mw_per_s"] == ramp):
+            o = old[(r["controller"], r["tau_s"])]
+            assert r["source"] == csv_name
+            for k in ("bess_e_rated_mwh", "sc_e_rated_kwh", "sc_p_rated_mw", "e_loss_hess_ss_kwh"):
+                assert r[k] == o[k], (csv_name, k)
+    new = [r for r in rows if r["source"] == "exp4_run" and r["status"] == "FEASIBLE"]
+    assert new, "no new feasible rows"
+    pick = [next(r for r in new if r["controller"] == "C1" and r["ramp_mw_per_s"] == 2.0 and r["tau_s"] == 10.0),
+            next(r for r in new if r["controller"] == "C2" and r["ramp_mw_per_s"] == 0.2 and r["tau_s"] == 30.0)]
+    for r in pick:
+        _check_exp4_periodic_row(f"4A {r['controller']} {r['tau_s']} {r['ramp_mw_per_s']}", r, C.BASELINE_PROFILE_NAME)
+
+
+def test_exp4_workloads_csv():
+    rows = _csv4(C.EXP4_WORKLOAD_CSV)
+    assert len(rows) == len(p4.PROFILES) * len(smc.CONTROLLERS) * len(C.TAU_SWEEP_EXP4_S)
+    for r in rows:
+        assert r["profile"] in p4.PROFILES and r["ramp_mw_per_s"] == C.SST_RAMP_MW_PER_S
+        assert r["p_load_peak_mw"] <= C.P_IT_MW + 1e-9
+        if r["status"] == "FEASIBLE":
+            assert r["energy_balance_rel_err"] < C.TOL_ENERGY_REL and r["periodic_converged"] == 1
+            assert r["repeat_e_chopper_kwh"] <= C.TOL_STATUS_KWH and r["bess_peak_c_rate"] <= C.BESS_C_RATE_MAX * (1 + 1e-9)
+        else:
+            assert r["status"].startswith("INFEASIBLE") and r["status_reasons"], r
+    for prof in p4.PROFILES:
+        stats = p4.load_stats(*_p4_profile(prof))
+        for r in (x for x in rows if x["profile"] == prof):
+            for k, v in stats.items():
+                assert abs(r[k] - v) <= 1e-9 * max(1.0, abs(v)), (prof, k)
+    for prof, ctrl, tau_s in (("async_4x5mw", "C2", 30.0), ("inference", "C1", 5.0)):
+        r = next(x for x in rows if x["profile"] == prof and x["controller"] == ctrl and x["tau_s"] == tau_s)
+        if r["status"] == "FEASIBLE":
+            _check_exp4_periodic_row(f"4B {prof} {ctrl} {tau_s}", r, prof)
+
+
+def test_exp4_resilience_csv():
+    rows = _csv4(C.EXP4_RESILIENCE_CSV)
+    cases = [r for r in rows if r["hardware_state"] and not str(r["hardware_state"]).startswith("bisection")]
+    assert len(cases) >= 2 * 3 * 3
+    for design in C.RESILIENCE_DESIGNS:
+        d_id, ctrl, tau_s, ramp, csv_name = design
+        orig = next(r for r in _csv4(csv_name) if r["controller"] == ctrl and r["tau_s"] == tau_s)
+        for r in (x for x in cases if x["design_id"] == d_id):
+            # fixed hardware: BESS rating unchanged, SC energy and power scaled by exactly the string factor
+            assert r["bess_e_rated_mwh"] == orig["bess_e_rated_mwh"], r["case_id"]
+            f = r["sc_string_factor_frac"]
+            assert abs(r["sc_e_rated_kwh"] / orig["sc_e_rated_kwh"] - f) < 1e-9 and abs(r["sc_p_rated_mw"] / orig["sc_p_rated_mw"] - f) < 1e-9
+            if r["status"] != "INFEASIBLE (DC link collapse)":
+                assert r["energy_balance_rel_err"] < C.TOL_ENERGY_REL, r["case_id"]
+                assert r["bess_peak_c_rate"] <= C.BESS_C_RATE_MAX * (1 + 1e-9), r["case_id"]
+                assert r["uvlo_event"] == int(r["v_dc_min_v"] < C.V_UVLO_V), r["case_id"]
+                ok = (r["e_chopper_kwh"] <= C.TOL_STATUS_KWH and r["t_chopper_on_s"] == 0 and r["t_outside_window_s"] == 0
+                      and r["t_below_uvlo_s"] == 0 and r["e_unserved_kwh"] <= C.TOL_STATUS_KWH)
+                assert r["survives"] == int(ok), r["case_id"]
+                assert r["sc_soc_min_pct"] >= C.SC_SOC_MIN * C.PCT_PER_FRAC - 1e-6 and r["sc_soc_max_pct"] <= C.SC_SOC_MAX * C.PCT_PER_FRAC + 1e-6
+                assert r["bess_soc_min_pct"] >= C.BESS_SOC_MIN * C.PCT_PER_FRAC - 1e-6 and r["bess_soc_max_pct"] <= C.BESS_SOC_MAX * C.PCT_PER_FRAC + 1e-6
+        states = {r["hardware_state"] for r in cases if r["design_id"] == d_id}
+        assert {"intact", "n1_one_string_lost", "n_plus1_spare_installed_one_string_lost"} <= states
+        # spare installed (x4/3) then one string lost = original ratings exactly
+        sp = next(r for r in cases if r["design_id"] == d_id and r["hardware_state"] == "n_plus1_spare_installed_one_string_lost")
+        assert abs(sp["sc_e_rated_kwh"] / orig["sc_e_rated_kwh"] - 1.0) < 1e-9
+        # independent re-simulation of the N-1 case with the worst scenario (+ time-series consistency)
+        n1 = next(r for r in cases if r["design_id"] == d_id and r["hardware_state"] == "n1_one_string_lost" and r["scenario"] == "b2b_mixed")
+        t_s, p_mw = p4.b2b_profile("mixed")
+        run = smc.simulate(t_s, p_mw, replace(_cfg_from_row(orig), sc_e_kwh=orig["sc_e_rated_kwh"] * C.SC_N1_FACTOR_FRAC,
+                                              sc_p_max_mw=orig["sc_p_rated_mw"] * C.SC_N1_FACTOR_FRAC))
+        _dc_check_no_margin(f"4C {d_id} n1 mixed", run)
+        assert abs(run["metrics"]["v_dc_min_v"] - n1["v_dc_min_v"]) < 1e-6 and abs(run["metrics"]["e_chopper_kwh"] - n1["e_chopper_kwh"]) < 1e-9
+        assert abs(float((run["p_chop_w"] > 0).sum() * run["dt_s"]) - n1["t_chopper_on_s"]) < 1e-9
+        ts = [r for r in _csv4(C.EXP4_RESILIENCE_TS_CSV) if r["case_id"] == n1["case_id"]]
+        assert ts and abs(min(r["v_dc_min_window_v"] for r in ts) - n1["v_dc_min_v"]) < 1e-3
+        assert abs(max(r["p_chopper_mw"] for r in ts) - n1["p_chopper_peak_mw"]) < 1e-5
+        # bisection results: the stated minimum extra SC fraction survives, a value clearly below it does not
+        for r in (x for x in rows if x["design_id"] == d_id and str(x["hardware_state"]).startswith("bisection")):
+            if r["survives"] != 1 or r["sc_extra_installed_frac"] <= 0.0:
+                continue
+            members = r["scenario"].split("+")
+            x_frac = r["sc_extra_installed_frac"]
+            assert abs(r["sc_extra_installed_kwh"] - x_frac * orig["sc_e_rated_kwh"]) < 1e-6
+            for scn, x_test, expect in (("worst", x_frac, True), ("worst", x_frac - 3 * C.N_PLUS1_BISECT_TOL_FRAC, False)):
+                oks = []
+                for s in members:
+                    cfg = replace(_cfg_from_row(orig), sc_e_kwh=orig["sc_e_rated_kwh"] * (1 + x_test) * C.SC_N1_FACTOR_FRAC,
+                                  sc_p_max_mw=orig["sc_p_rated_mw"] * (1 + x_test) * C.SC_N1_FACTOR_FRAC)
+                    run_s, _ = ex4._simulate_case(cfg, s)
+                    oks.append(run_s is not None and ex4._survives(run_s["metrics"], float((run_s["p_chop_w"] > 0).sum() * run_s["dt_s"])))
+                assert all(oks) == expect, f"{d_id} {members} x={x_test}: survives {oks}, expected {expect}"
+
+
+def _dc_check_no_margin(tag, r):
+    """_dc_independent_checks without the 2C / SoC window being asserted as sizing: use it with a margin dict that passes."""
+    _dc_independent_checks(tag, r, {"bess": C.SIZING_MARGIN, "sc_energy": C.SIZING_MARGIN, "sc_power": C.SIZING_MARGIN})
+
+
 def _info():
     lines = []
     r1, _ = _runs()

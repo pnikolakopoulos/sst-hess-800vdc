@@ -260,3 +260,89 @@ def annualise_throughput_mwh(e_run_mwh: float, duration_s: float, duty: float = 
     """Extrapolate the throughput of one profile run to a year: the profile is repeated
     back-to-back (duty = 1.0) or scaled by a load factor (duty = LOAD_FACTOR)."""
     return e_run_mwh / duration_s * HOURS_PER_YEAR * S_PER_H * duty
+
+
+# ============================================================================ Exp #4 simulation parameters (additions)
+# Physics inputs only (no economics). Sources: engineering assumptions of the Chief Engineer / sim-engineer unless stated;
+# see docs/assumptions_register.md (Exp #4 section is written by the data-researcher / viz stage, not here).
+# ETA_SST = ETA_SST_FRAC["base"] = 0.9885 is an econ input: the DC-bus simulator works at bus level and does not use it.
+
+# --- 4A: grid ramp-rate sweep (RAMP_SWEEP_MW_PER_S above), periodic (limit-cycle) sizing, +10 % margin
+TAU_SWEEP_EXP4_S = (1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 45.0, 90.0, 180.0, 240.0)   # indicative LPF-tau grid (subset of TAU_SWEEP_FINE_S)
+EXP4_RAMP_CSV = "exp4_ramp_rate_sweep.csv"
+EXP4_WORKLOAD_CSV = "exp4_workloads.csv"
+EXP4_RESILIENCE_CSV = "exp4_resilience_n1.csv"
+EXP4_RESILIENCE_TS_CSV = "exp4_resilience_timeseries.csv"
+# audited Exp #3 periodic sweeps that may be re-used for a ramp (only if the re-run of a point matches the ratings)
+EXP4_REUSE_RAMP_CSV = {0.5: TAU_SWEEP_REGIME1_CSV, 0.1: TAU_SWEEP_REGIME2_CSV}
+EXP4_REUSE_RTOL = 1e-6                  # relative tolerance when matching ratings / V_dc_min of a re-run to the audited CSV
+EXP4_N_WORKERS = 5                      # parallel worker processes (compute resource only; results do not depend on it)
+
+# --- 4B: workload profiles (300 s, periodic over PROFILE_T_END_S, peak <= P_IT_MW)
+# (i) asynchronous training: N clusters, each = the Exp #1 sync-training profile scaled to P_IT / N, with independent
+#     random phase offsets (circular shift => wrap-around, exactly periodic) and its own periodic OU jitter.
+ASYNC_N_CLUSTERS = 4                    # 4 x 5 MW
+ASYNC_PHASE_SEED = SEED + 1             # fixed seed of the phase offsets (rejection-sampled, see next line)
+ASYNC_MIN_PHASE_SEPARATION_S = 20.0     # minimum circular separation between any two cluster offsets (events do not coincide)
+ASYNC_JITTER_SEED_BASE = SEED + 10      # cluster i jitter seed = base + i
+# (ii) AI inference: smooth filtered noise + request bursts, no checkpoints, same mean load as the sync baseline.
+# NO SOURCE for the numbers (engineering estimate, Low-Estimate); arXiv 2508.14318 gives qualitative support only
+# (inference = many small independent requests = smooth aggregate).
+INFER_SEED = SEED + 20
+INFER_NOISE_SIGMA_FRAC_OF_IT = 0.015    # 1-sigma of the slow filtered noise [fraction of P_IT] (= 0.3 MW)
+INFER_NOISE_TAU_S = 3.0                 # noise correlation time (periodic OU spectrum)
+INFER_BURST_COUNT = 24                  # request bursts per 300 s period
+INFER_BURST_AMP_FRAC_RANGE_OF_IT = (0.01, 0.03)    # burst amplitude, uniform [fraction of P_IT] (0.2 .. 0.6 MW)
+INFER_BURST_DURATION_S_RANGE = (3.0, 12.0)         # burst duration, uniform [s]
+INFER_BURST_EDGE_S = 0.5                # burst rise / fall time (batching smooths the edges vs 20 ms of the training profile)
+LOAD_RAMP_WINDOW_S = 1.0                # window of the 'max load ramp over 1 s' statistic
+BASELINE_PROFILE_NAME = "sync_training_baseline"
+
+# --- 4C: N-1 / N+1 resilience on FIXED ratings (no re-sizing)
+SC_N_STRINGS = 4                        # parallel SC strings (each with its own modules and DC/DC share); equal strings
+SC_STRINGS_LOST_N1 = 1                  # N-1: one string lost, isolated at the resting SoC
+SC_N1_FACTOR_FRAC = (SC_N_STRINGS - SC_STRINGS_LOST_N1) / SC_N_STRINGS    # 0.75 on SC energy and power
+SC_N_PLUS1_FACTOR_FRAC = SC_N_STRINGS / (SC_N_STRINGS - SC_STRINGS_LOST_N1)   # 4/3: one spare string on top of the N-1 design
+B2B_N_EVENTS = 3                        # consecutive checkpoint drops (and, in the mixed profile, preceding step-ups)
+B2B_GAP_S = 10.0                        # recovery gap between consecutive events [s]
+B2B_LEAD_IN_S = 20.0                    # rest at base load before the first event [s]
+B2B_TAIL_S = 30.0                       # rest at base load after the last event [s]
+RESILIENCE_DESIGNS = (                  # (design id, controller, tau [s], grid ramp [MW/s], audited CSV)
+    ("R1_C2_tau90_0p5mws", "C2", 90.0, 0.5, TAU_SWEEP_REGIME1_CSV),
+    ("R2_C2_tau30_0p1mws", "C2", 30.0, 0.1, TAU_SWEEP_REGIME2_CSV),
+)
+N_PLUS1_BISECT_MAX_FRAC = 1.0           # upper bound of the extra installed SC fraction searched
+N_PLUS1_BISECT_TOL_FRAC = 0.002         # bisection tolerance on the extra SC fraction
+RESILIENCE_TS_DECIMATION_S = 0.01       # time-series output step for figure 10 [s]
+INFER_NOISE_FILTER_ORDER = 2            # cascaded first-order low-pass stages of the inference noise (2 = differentiable, smooth)
+RESILIENCE_TS_SIGNIFICANT_DIGITS = 6      # significant digits written to the time-series CSV (file size only)
+
+
+# ============================================================================ Exp #4 econ / 4D  (econ-modeler, appended 2026-12-09)
+# Inputs of run_experiment4_econ.py only. No existing value above is changed. Every row is also in docs/assumptions_register.md s10.
+# Dual-Use (FCR / peak shaving) case convention: low / base / high = lower / higher NUMERIC value. The 4D scenario cases map them as
+#   pessimistic = low revenue price + HIGH throughput + HIGH peak-shave duration; base = base; optimistic = high revenue + LOW throughput
+#   + LOW duration (revenue prices FCR_NET_REVENUE_EUR_PER_KW_YR / DEMAND_CHARGE_EUR_PER_KW_YR are defined in the Exp #4 block above).
+# FCR energy reservoir (limited-energy-reservoir, LER) per direction per MW offered [MWh/MW = h]: 15 min = 0.25 h.
+# SOURCE: Chief Engineer instruction (German / ENTSO-E 15-min LER requirement; ENTSO-E SO GL (EU) 2017/1485 Art. 156 and the German
+# TSO FCR prequalification conditions). NOT re-verified against the primary text by econ-modeler -> confidence Medium; verify before report.
+FCR_LER_ENERGY_H_PER_DIRECTION = 0.25
+# FCR throughput (charge + discharge energy) per MW offered per year [MWh/MW-yr]: ~0.11 x P_nom mean absolute activation incl. SoC
+# restoration. NO SOURCE (engineering estimate, Low-Estimate).
+FCR_THROUGHPUT_MWH_PER_MW_YR = {"low": 600.0, "base": 1000.0, "high": 1500.0}
+# Peak shaving: energy duration the BESS must hold per MW shaved [h] (NO SOURCE, engineering estimate, Low-Estimate)
+PEAK_SHAVE_ENERGY_H_PER_MW = {"low": 0.5, "base": 1.0, "high": 2.0}
+# Peak shaving: full discharge events per year (each = discharge of PEAK_SHAVE_ENERGY_H x MW + recharge; throughput counted both ways).
+# NO SOURCE (engineering estimate, Low-Estimate): 12 = one billing-peak event per month, 250 = daily on working days.
+PEAK_SHAVE_EVENTS_PER_YR = {"low": 12.0, "base": 50.0, "high": 250.0}
+# Fraction of the shaved kW that is actually billed as avoided demand charge (NO SOURCE, engineering estimate; 1.0 = optimistic upper bound)
+PEAK_SHAVE_REALISATION_FRAC = 1.0
+DUAL_USE_RAMP_MW_PER_S = 0.5            # Regime 1 ramp whose C2 tau* is the 4D base design
+DUAL_USE_EXTRA_BESS_MAX_MWH = 12.0      # co-optimisation sweep: extra BESS energy on top of the tau* design, 0 .. max [MWh]
+DUAL_USE_EXTRA_BESS_STEP_MWH = 0.05     # sweep step [MWh]
+DUAL_USE_SPLIT_STEPS = 50               # FCR / peak-shave power split grid (fractions k / steps of the offerable power)
+DUAL_USE_PRICE_ESCALATION_FRAC_PER_YR = 0.0   # real revenue price change per year (0 = flat real; no FCR price cannibalisation modelled)
+# Peak shaving: maximum shaveable demand reduction [fraction of P_IT_MW]. A flat AI-training load has a flat-topped 15-min demand
+# distribution, so only the top few per cent of the billing peak can be shaved by a 0.5-2 h reservoir.
+# NO SOURCE (engineering estimate, Low-Estimate); DOMINANT uncertainty of the peak-shaving revenue. 0.05 x 20 MW = 1 MW (Base).
+PEAK_SHAVE_MAX_FRAC_OF_IT = {"low": 0.025, "base": 0.05, "high": 0.10}
