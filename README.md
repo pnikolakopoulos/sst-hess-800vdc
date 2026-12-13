@@ -174,12 +174,13 @@ Seven primary PDFs were read in full (register sections 12.8 to 12.10):
 
 Within this audit, every FEASIBLE periodic design stays within 791.2 to 808.7 V, inside the OCP +/-3 % band. Exceptions are the intact Regime-2 `b2b_drops` cases (835 V) and the R1 N+1 minimum-SC `b2b_mixed` case (762.0 V, -4.7 %).
 
-**Limitations**
-- **Gamma-1, model fidelity:** 1 ms averaged model with C_dc = 0.5 F; OCP recommends about 50 mF, which needs a switching/EMT model with dt < 1 ms.
-- **Gamma-2, Dual-Use:** parametric model, not an 8 760 h dispatch; 50 % realisation is unsourced; C2b guard gain (7 MW/pu) and limit (0.35 MW) are unsourced.
-- **Gamma-3, systemic benefits:** Low-Estimate inputs (footprint, LV copper, cooling, urban premium); no primary source.
-- **Gamma-4, sourcing:** no OEM quotes for SST, SC or 800 V DC/DC; 20 kV SST maturity risk toward 2029; the limits 760 to 840 V, 640 V, 835 V and LFP 2C are internal design thresholds, not industry-specified values.
-- "INFEASIBLE" means "not sizable by the frozen periodic sizing rule", not "no design exists". tau* of 180 to 240 s is a grid-edge bound.
+**Limitations** (details in Section 12 of `docs/assumptions_register.md`)
+
+1. **Model fidelity:** 1 ms averaged model with C_dc = 0.5 F; OCP recommends about 50 mF, which needs a switching/EMT model with dt < 1 ms.
+2. **Dual-Use:** parametric model, not an 8 760 h dispatch; 50 % realisation is unsourced; C2b guard gain (7 MW/pu) and limit (0.35 MW) are unsourced.
+3. **Sourcing:** no OEM quotes for SST, SC or 800 V DC/DC; 20 kV SST maturity risk toward 2029; the systemic-benefit inputs (footprint, LV copper, cooling, urban premium) are Low-Estimate with no primary source; the limits 760 to 840 V, 640 V, 835 V and LFP 2C are internal design thresholds, not industry-specified values.
+
+Note: "INFEASIBLE" means "not sizable by the frozen periodic sizing rule", not "no design exists". tau* of 180 to 240 s is a grid-edge bound.
 
 Full input list, confidence tags and CE decisions: `docs/assumptions_register.md`.
 
