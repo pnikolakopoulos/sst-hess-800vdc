@@ -200,6 +200,8 @@ outputs/01-13_*.png        figures; summary.json, summary_exp2.json
 
 Setup: Python 3 with `numpy`, `pandas` and `matplotlib`; run from the repository root.
 
+**External dependency (Project 1).** Exp #4E reads the Project 1 SST break-even model (`src/sst_model.py` of the separate *sst-datacenter-800vdc* project) read-only, from `~/Desktop/sst-datacenter-800vdc/src`. That project is not part of this repository. Without it, `src/run_experiment4e_systemic.py` cannot run, and `python3 src/verify_physics.py` stops with `ModuleNotFoundError` at the first Exp #4E check that recomputes the Project 1 gap (the 43/43 PASS above was obtained with Project 1 present). The audited Exp #4E results (`results/exp4e_*.csv`, `outputs/12_*.png`) are committed, and Experiments #1 to #4D and #4F run stand-alone.
+
 ```
 python3 src/verify_physics.py          # 43/43 PASS, about 11 min
 python3 src/run_experiment.py          # Exp #1  -> outputs/01-03, summary.json
