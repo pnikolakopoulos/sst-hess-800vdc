@@ -1,7 +1,7 @@
 """Experiment #4E "Systemic SST Gap Closure" (econ-modeler): pure techno-economics, NO simulation.
 
 Reads: src/config.py (inputs, '# Exp #4E' block), results/exp3_*.csv + exp4_*.csv through the frozen Exp #3 / #4 econ engines
-(run_experiment3_econ.py, run_experiment4_econ.py, imported unchanged) and Project 1 sst_model.py (imported read-only).
+(run_experiment3_econ.py, run_experiment4_econ.py, imported unchanged) and the static SST baseline model src/static_sst_baseline.py (imported read-only).
 Writes: results/exp4e_systemic_bridge.csv, results/exp4e_afe_breakeven.csv.
 Status: PROVISIONAL until physics-auditor returns PASS.
 
@@ -26,11 +26,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.expanduser("~/Desktop/sst-datacenter-800vdc/src"))   # Project 1, read-only import
 import config as C  # noqa: E402
 import results_io  # noqa: E402
 import run_experiment3_econ as E3  # noqa: E402
-import sst_model as P1  # noqa: E402
+import static_sst_baseline as P1  # noqa: E402
 from dataclasses import replace  # noqa: E402
 
 FLOAT_ZERO = 1e-12

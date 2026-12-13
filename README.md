@@ -216,14 +216,13 @@ src/config.py              single source of all parameters
 src/hess_sim.py, smart_controller.py, smart_controller_c2b.py   simulator and controllers
 src/run_experiment*.py     experiments #1 to #4F (sim and econ)
 src/plot_experiment*.py    figures 06 to 13
+src/static_sst_baseline.py static SST vs conventional-chain NPV model (Static Reference Baseline)
 src/verify_physics.py      physics tests (43 checks)
 results/*.csv              audited result tables
 outputs/01-13_*.png        figures; summary.json, summary_exp2.json
 ```
 
 Setup: Python 3 with `numpy`, `pandas` and `matplotlib`; run from the repository root.
-
-**External dependency.** Exp #4E imports, read-only, the static SST break-even model behind the Static Reference Baseline (`src/sst_model.py` of the separate *sst-datacenter-800vdc* repository, expected at `~/Desktop/sst-datacenter-800vdc/src`). It is not part of this repository. Without it, `src/run_experiment4e_systemic.py` cannot run, and `python3 src/verify_physics.py` stops with `ModuleNotFoundError` at the first Exp #4E check that recomputes the baseline gap (the 43/43 PASS above was obtained with that model present). The audited Exp #4E results (`results/exp4e_*.csv`, `outputs/12_*.png`) are committed, and Experiments #1 to #4D and #4F run stand-alone.
 
 ```
 python3 src/verify_physics.py          # 43/43 PASS, about 11 min

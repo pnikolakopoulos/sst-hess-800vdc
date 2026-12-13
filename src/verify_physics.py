@@ -968,8 +968,7 @@ def _e4e_rows(name):
 
 
 def _e4e_p1():
-    sys.path.insert(0, os.path.expanduser("~/Desktop/sst-datacenter-800vdc/src"))
-    import sst_model as p1m
+    import static_sst_baseline as p1m
     return p1m
 
 
