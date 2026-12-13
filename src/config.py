@@ -346,3 +346,39 @@ DUAL_USE_PRICE_ESCALATION_FRAC_PER_YR = 0.0   # real revenue price change per ye
 # distribution, so only the top few per cent of the billing peak can be shaved by a 0.5-2 h reservoir.
 # NO SOURCE (engineering estimate, Low-Estimate); DOMINANT uncertainty of the peak-shaving revenue. 0.05 x 20 MW = 1 MW (Base).
 PEAK_SHAVE_MAX_FRAC_OF_IT = {"low": 0.025, "base": 0.05, "high": 0.10}
+
+
+# ============================================================================ Exp #4E  Systemic SST Gap Closure (econ-modeler, appended 2026-12-13)
+# Pure techno-economics, no simulation. Case convention here: "low" = LEAST favourable to the SST, "high" = MOST favourable
+# (for numeric inputs whose sign of effect is ambiguous the script enumerates the corners; see run_experiment4e_systemic.py).
+# Every row is also in docs/assumptions_register.md section 11. Positive EUR/kW IT = moves the SST gap towards zero.
+E4E_CASES = ("low", "base", "high")
+# --- Project 1 anchors (values the 4E bridge must NOT double count)
+P1_RED_B = 4.0 / 3.0                    # Project 1 Params.red_b ("4-to-make-3")
+P1_RED_C = 1.25                         # Project 1 Params.red_c (4+1)
+P1_SPACE_M2_PER_MW_CREDITED = 1.0       # Project 1 Params.space_m2_per_mw, already credited in the -230.825
+P1_BUILDING_EUR_PER_M2 = 4856.400875547217   # Project 1 Params.building_cost = RSMeans 505 USD/ft2 (505*10.7639/1.1193)
+P1_BREAKEVEN_SST_PRICE_EUR_PER_KW = 418.07239342377653    # Project 1 base break-even SST price, full precision (sst_model.break_even_sst_price)
+P1_BREAKEVEN_SST_PRICE_LFL_EUR_PER_KW = 437.29199375101643  # Project 1 like-for-like "both" (red_b = 1.25 + trafo 80 USD/kVA), full precision (sst_cost + npv/red_c)
+# --- Delta CAPEX of an active front end (AFE) vs Project 1 chain B  [EUR/kW IT, added to the gap directly, NO red_b (CE 2026-12-13)]
+# Base = 0: Project 1 B rectifier is "800 V HVDC, SiC" RMB 2.5/W = 334.85 EUR/kW (workbook sheet Parametri F15, Sina Finance 2025-09-01)
+# and G16 states PF ~ 0.99 "typical for a SiC rectifier with power-factor correction" -> already an AFE. Confidence Medium.
+E4E_DELTA_CAPEX_AFE_EUR_PER_KW = {"low": 0.0, "base": 0.0, "high": 0.0}
+# Sensitivity only ("if B's 335 EUR/kW were a passive-rectifier price"); NO SOURCE, engineering estimate, Low-Estimate.
+E4E_DELTA_CAPEX_AFE_SWEEP_EUR_PER_KW = (0.0, 25.0, 50.0, 75.0, 100.0)
+E4E_DELTA_CAPEX_AFE_POINT_EST_EUR_PER_KW = {"low": 0.0, "base": 40.0, "high": 100.0}   # NO SOURCE, Low-Estimate, sensitivity only
+# --- footprint increment above the credited 1.0 m2/MW (NO SOURCE; Project 1 tornado range 1-4 m2/MW) Low-Estimate
+E4E_FOOTPRINT_INCREMENT_M2_PER_MW = {"low": 0.0, "base": 0.5, "high": 3.0}
+E4E_ELECTRICAL_ROOM_EUR_PER_M2 = P1_BUILDING_EUR_PER_M2    # same as Project 1, no premium (RSMeans 505 USD/ft2), Medium
+# --- urban white-space upside (separate line, NOT in Base): premium of one released m2 over its construction cost
+# NO SOURCE; explicit engineering estimate, Low-Estimate, upside only: 0 / 5000 / 15000 EUR per m2 (about 1x to 3x the 4856 EUR/m2 room cost)
+E4E_URBAN_WHITESPACE_PREMIUM_EUR_PER_M2 = {"low": 0.0, "base": 5000.0, "high": 15000.0}
+# --- LV AC busduct / cable + installation between the 50 Hz transformer and the rectifier (chain B only) [EUR/kW IT]
+# NO SOURCE (about 24 kA at 480 V, 4-5 kA runs of 20-40 m, 500-1500 EUR/m), Low-Estimate. Applied x red_b (B installs red_b kW per kW IT).
+E4E_LV_COPPER_EUR_PER_KW_IT = {"low": 2.0, "base": 6.0, "high": 15.0}
+# --- losses [fraction of load]
+E4E_TRAFO_OUTDOOR_LOSS_FRAC = {"low": 0.004, "base": 0.005, "high": 0.007}       # 50 Hz oil trafo, free to ambient; NO SOURCE, Low-Estimate
+E4E_B_RECTIFIER_INDOOR_LOSS_FRAC = {"low": 0.009, "base": 0.0115, "high": 0.015}  # derived from Project 1 (B total ~1.65 %), Low-Estimate
+# --- cooling
+E4E_COOLING_COP = {"low": 3.0, "base": 4.7, "high": 6.0}                          # Trane DC-WPR002A-EN; Base 4.7 Medium
+E4E_COOLING_CAPEX_EUR_PER_KW_TH = {"low": 300.0, "base": 500.0, "high": 800.0}    # NO SOURCE, Low-Estimate

@@ -962,6 +962,108 @@ def _info():
     return lines
 
 
+# ============================================================================ Exp #4E tests (appended 2026-12-13)
+def _e4e_rows(name):
+    return ex3.read_csv_rows(name)
+
+
+def _e4e_p1():
+    sys.path.insert(0, os.path.expanduser("~/Desktop/sst-datacenter-800vdc/src"))
+    import sst_model as p1m
+    return p1m
+
+
+def test_exp4e_gap_and_breakeven_independent():
+    """Independent recompute of the base gap and of one break-even row from closed forms and Project 1 (read-only)."""
+    p1m = _e4e_p1()
+    p = p1m.Params()
+    ann = sum((1 + C.WACC) ** -t for t in range(1, C.HORIZON_YEARS + 1))
+    assert abs(p1m.npv(p) - C.SST_GAP_EXACT_EUR_PER_KW_IT) < 5e-4
+    br = _e4e_rows("exp4e_systemic_bridge.csv")
+    fin = {r["case"]: r["pv_added_eur_per_kw_it"] for r in br if r["item"] == "FINAL_like_for_like_gap"}
+    foot = {k: C.E4E_FOOTPRINT_INCREMENT_M2_PER_MW[k] * C.P1_RED_C * C.E4E_ELECTRICAL_ROOM_EUR_PER_M2 / 1000.0 for k in C.E4E_CASES}
+    lv = {k: C.E4E_LV_COPPER_EUR_PER_KW_IT[k] * C.P1_RED_B for k in C.E4E_CASES}
+    # Base cooling by hand: d_heat = trafo 0.5 % - 0.5 pp = 0 -> 0
+    assert abs(C.E4E_TRAFO_OUTDOOR_LOSS_FRAC["base"] - C.P1_D_ETA_PP_BASE / C.PCT_PER_FRAC) < 1e-15
+    assert abs(fin["base"] - (-230.825 + 0.0 + foot["base"] + lv["base"] + 0.0)) < 5e-4, fin["base"]
+    # Low/High cooling by brute-force corners, independent of the script
+    import itertools
+    def cool(tr, cop, cx):
+        d = tr - C.P1_D_ETA_PP_BASE / C.PCT_PER_FRAC
+        return -d * (cx + C.HOURS_PER_YEAR * C.LOAD_FACTOR * C.ELECTRICITY_EUR_PER_KWH / cop * ann)
+    vals = [cool(tr, cop, cx) for tr, cop, cx in itertools.product((0.004, 0.007), (3.0, 6.0), (300.0, 800.0))]
+    assert abs(fin["low"] - (C.SST_GAP_EXACT_EUR_PER_KW_IT + foot["low"] + lv["low"] + min(vals))) < 5e-4
+    assert abs(fin["high"] - (C.SST_GAP_EXACT_EUR_PER_KW_IT + foot["high"] + lv["high"] + max(vals))) < 5e-4
+    assert fin["low"] < fin["base"] < fin["high"]
+    # break-even row: base case, dAFE = 50 EUR/kW  ->  418.07 + (gamma3 + 50) / red_c
+    be = [r for r in _e4e_rows("exp4e_afe_breakeven.csv") if r["gamma3_case"] == "base" and r["delta_capex_afe_eur_per_kw_it"] == 50.0][0]
+    credit = foot["base"] + lv["base"] + 50.0   # dAFE in EUR/kW IT, added directly (no red_b)
+    exp_be = p1m.break_even_sst_price(p) + credit / p.red_c
+    assert abs(be["sst_capex_breakeven_eur_per_kw_installed"] - exp_be) < 1e-6
+    # consistency: SST priced at that break-even gives NPV = gap + credit... NPV(C-B) at price be, with the credit, is zero
+    q = replace(p, sst_cost=exp_be)
+    assert abs(p1m.npv(q) + credit) < 1e-6, "NPV at the break-even price must cancel the credit"
+    assert abs(be["sst_gap_eur_per_kw_it"] - (p1m.npv(p) + credit)) < 5e-5 and be["afe_sensitivity_only_flag"] == 1
+    assert all(r["afe_sensitivity_only_flag"] == int(r["delta_capex_afe_eur_per_kw_it"] > 0) for r in _e4e_rows("exp4e_afe_breakeven.csv"))
+
+
+def test_exp4e_no_double_count():
+    br = _e4e_rows("exp4e_systemic_bridge.csv")
+    p1m = _e4e_p1()
+    p = p1m.Params()
+    for r in br:
+        if r["attribution"] == "already_in_project1_not_credited" and not r["item"].startswith("memo_"):
+            assert r["pv_added_eur_per_kw_it"] == 0.0 and r["credited_to_like_for_like_gap_flag"] == 0, r["item"]
+        if r["item"].startswith("memo_") or r["item"].startswith("Urban"):
+            assert r["credited_to_like_for_like_gap_flag"] == 0, r["item"]
+    assert {r["item"] for r in br if r["attribution"] == "already_in_project1_not_credited"} >= {
+        "P1_space_1p0_m2_per_mw", "P1_efficiency_0p5pp_electricity", "P1_B_rectifier_SiC_AFE_capex"}
+    sp = [r for r in br if r["item"] == "P1_space_1p0_m2_per_mw"][0]
+    assert abs(sp["value_already_in_project1_eur_per_kw_it"] - p.space_value) < 1e-6
+    # space increment uses only m2/MW ABOVE the credited 1.0 (not 1.0 + increment)
+    for r in (x for x in br if x["item"].startswith("footprint_increment")):
+        inc = C.E4E_FOOTPRINT_INCREMENT_M2_PER_MW[r["case"]]
+        assert abs(r["pv_added_eur_per_kw_it"] - inc * p.red_c * p.building_cost / 1000.0) < 1e-6
+    assert all(v == 0.0 for v in C.E4E_DELTA_CAPEX_AFE_EUR_PER_KW.values()), "dAFE_base must be 0 (B rectifier already an AFE)"
+    assert abs(C.E4E_ELECTRICAL_ROOM_EUR_PER_M2 - p.building_cost) < 1e-6 and C.P1_SPACE_M2_PER_MW_CREDITED == p.space_m2_per_mw
+    for case in C.E4E_CASES:   # the credited Gamma-3 rows contain no AFE term and the final gap adds exactly Gamma-3
+        g = sum(r["pv_added_eur_per_kw_it"] for r in br if r["case"] == case and r["credited_to_like_for_like_gap_flag"] == 1
+                and r["item"] in ("footprint_increment_above_1p0_m2_per_mw", "LV_AC_copper_B_only", "cooling_net_indoor"))
+        f = [r for r in br if r["case"] == case and r["item"] == "FINAL_like_for_like_gap"][0]["pv_added_eur_per_kw_it"]
+        assert abs(f - (C.SST_GAP_EXACT_EUR_PER_KW_IT + g)) < 1e-6
+
+
+def test_exp4e_cooling_sign():
+    br = [r for r in _e4e_rows("exp4e_systemic_bridge.csv") if r["item"] == "cooling_net_indoor"]
+    assert len(br) == 3
+    for r in br:
+        d = r["d_heat_indoor_pct_of_load"]
+        t = r["pv_added_eur_per_kw_it"]
+        assert (d > 1e-9 and t < 0) or (d < -1e-9 and t > 0) or (abs(d) <= 1e-9 and abs(t) < 1e-9), (r["case"], d, t)
+        assert abs(r["pv_cooling_opex_eur_per_kw_it"] + r["pv_cooling_capex_eur_per_kw_it"] - t) < 1e-9
+    base = [r for r in br if r["case"] == "base"][0]
+    # Base indoor heat: SST 1 - ETA_SST(base) vs B rectifier; the difference is derived, not forced
+    assert abs((1.0 - C.ETA_SST_FRAC["base"]) - (C.E4E_B_RECTIFIER_INDOOR_LOSS_FRAC["base"] + C.E4E_TRAFO_OUTDOOR_LOSS_FRAC["base"]
+                                                 - C.P1_D_ETA_PP_BASE / C.PCT_PER_FRAC)) < 1e-9
+    assert abs(base["d_heat_indoor_pct_of_load"] - (C.E4E_TRAFO_OUTDOOR_LOSS_FRAC["base"] - C.P1_D_ETA_PP_BASE / C.PCT_PER_FRAC) * C.PCT_PER_FRAC) < 1e-9
+
+
+def test_exp4e_breakeven_reference_exact():
+    p1m = _e4e_p1()
+    p = p1m.Params()
+    q = replace(p, red_b=1.25, trafo_mult=80 * p1m.USD_PER_EUR / 15)
+    be0, bel0 = p1m.break_even_sst_price(p), q.sst_cost + p1m.npv(q) / q.red_c
+    assert abs(C.P1_BREAKEVEN_SST_PRICE_EUR_PER_KW - be0) < 1e-6 and abs(C.P1_BREAKEVEN_SST_PRICE_LFL_EUR_PER_KW - bel0) < 1e-6
+    for r in _e4e_rows("exp4e_afe_breakeven.csv"):
+        assert abs(r["p1_breakeven_base_ref_eur_per_kw"] - be0) < 1e-6 and abs(r["p1_breakeven_lfl_ref_eur_per_kw"] - bel0) < 1e-6
+        assert abs(r["breakeven_shift_vs_p1_base_eur_per_kw"] - (r["sst_capex_breakeven_eur_per_kw_installed"] - be0)) < 1e-6
+        assert abs(r["breakeven_shift_vs_p1_lfl_eur_per_kw"] - (r["sst_capex_breakeven_lfl_eur_per_kw_installed"] - bel0)) < 1e-6
+    br = _e4e_rows("exp4e_systemic_bridge.csv")
+    for r in br:
+        if r["item"] in ("memo_cooling_config_ETA_SST_corner", "Urban_Space_Constrained_Upside", "memo_gap_incl_urban_upside"):
+            assert r["attribution"] == "upside_or_memo_not_credited" and r["credited_to_like_for_like_gap_flag"] == 0
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

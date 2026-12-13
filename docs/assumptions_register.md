@@ -141,3 +141,108 @@ The audited Exp #4 results (4A ramp-rate sweep, 4B workloads, 4C N-1/N+1 resilie
 3. **Technical clarifications kept in all reporting:**
    - (a) "INFEASIBLE" means "not sizable by the frozen periodic sizing rule", not "no design exists".
    - (b) The C1 τ\* of 180–240 s lies at the edge of the τ grid: it is a bound, not an interior optimum.
+
+## 11. Exp #4E systemic inputs (econ-modeler, 2026-12-13; config.py block "Exp #4E", append-only)
+
+Pure techno-economics (no simulation). Low = least favourable to the SST, High = most favourable. Positive EUR/kW IT moves the SST gap towards zero.
+All provisional until `physics-auditor` PASS. Outputs: `results/exp4e_systemic_bridge.csv`, `exp4e_afe_breakeven.csv`.
+
+| Parameter (config name) | Unit | Low / Base / High | Source | Confidence |
+|---|---|---|---|---|
+| dCAPEX AFE vs Project 1 B (`E4E_DELTA_CAPEX_AFE_EUR_PER_KW`) | EUR/kW IT (added directly, no red_b) | 0 / 0 / 0 | Project 1 workbook Parametri F15/G16 (Sina Finance 2025-09-01, 800 V HVDC SiC, PFC PF ~ 0.99): B rectifier is already an AFE, so the AFE cost is embedded in Project 1 | Medium |
+| dCAPEX AFE sensitivity vs passive baseline (`E4E_DELTA_CAPEX_AFE_SWEEP_EUR_PER_KW`, `_POINT_EST_`) | EUR/kW IT | sweep 0, 25, 50, 75, 100; point 0 / 40 / 100 | NO SOURCE (engineering estimate). Sensitivity only ("if B's 335 EUR/kW were a passive-rectifier price"); never in the like-for-like gap | Low-Estimate |
+| Footprint increment above the credited 1.0 m2/MW (`E4E_FOOTPRINT_INCREMENT_M2_PER_MW`) | m2/MW | 0 / 0.5 / 3.0 | NO SOURCE; Project 1 tornado 1 to 4 m2/MW. Only the increment above 1.0 is added (the 1.0 m2/MW = 6.07 EUR/kW IT is in the -230.825) | Low-Estimate |
+| Electrical-room construction cost (`E4E_ELECTRICAL_ROOM_EUR_PER_M2`) | EUR/m2 | 4856.4 (no premium) | Project 1 `Params.building_cost`, RSMeans 505 USD/ft2 x 10.7639 / 1.1193 | Medium |
+| Urban white-space premium (`E4E_URBAN_WHITESPACE_PREMIUM_EUR_PER_M2`) | EUR/m2 | 0 / 5000 / 15000 | NO SOURCE; explicit engineering estimate (about 1x to 3x the room cost), applied to (1.0 + increment) m2/MW x red_c; separate upside-only line, NOT in Base, flag 0 | Low-Estimate |
+| LV AC busduct / cable + install, chain B only (`E4E_LV_COPPER_EUR_PER_KW_IT`) | EUR/kW IT (x red_b 4/3) | 2 / 6 / 15 | NO SOURCE (about 24 kA at 480 V, 4 to 5 kA runs of 20 to 40 m, 500 to 1500 EUR/m). Not in Project 1 | Low-Estimate |
+| Outdoor oil 50 Hz trafo losses (`E4E_TRAFO_OUTDOOR_LOSS_FRAC`) | fraction of load | 0.004 / 0.005 / 0.007 | NO SOURCE | Low-Estimate |
+| B indoor rectifier losses (`E4E_B_RECTIFIER_INDOOR_LOSS_FRAC`) | fraction of load | 0.009 / 0.0115 / 0.015 | derived from Project 1 (B total about 1.65 %, SST about 1.15 %) | Low-Estimate |
+| Cooling COP (`E4E_COOLING_COP`) | 1 | 3 / 4.7 / 6 | Trane DC-WPR002A-EN (Base 4.7) | Medium (4.7) |
+| Cooling CAPEX (`E4E_COOLING_CAPEX_EUR_PER_KW_TH`) | EUR/kW_th | 300 / 500 / 800 | NO SOURCE | Low-Estimate |
+
+| Electrical-room cost (`E4E_ELECTRICAL_ROOM_EUR_PER_M2`) | EUR/m2 | 4856.4 (= Project 1 value, single) | see room-cost row above; listed again because it is a config input | Medium |
+
+Method notes.
+0. Cooling Low/High corners vary the outdoor trafo loss with d_eta fixed at 0.5 pp, so only the indoor-heat difference (trafo loss - 0.5 pp) is priced; absolute losses are not re-valued (they are in the Project 1 electricity term).
+1. Cooling: SST indoor loss = (rectifier + trafo losses of B) - 0.5 pp (Project 1 gap, held in every case because it is already valued as electricity); B indoor loss = rectifier only (trafo outdoors). Net indoor heat difference = trafo loss - 0.5 pp (rectifier cancels); Base = 0. Cooling PV = - d_heat x (CAPEX per kW_th + 8760 h x 0.75 x 0.135 EUR/kWh / COP x annuity 10.38). No redundancy factor on heat. Low / High are the least / most favourable corner of (trafo loss, COP, CAPEX), sign-agnostic.
+2. dAFE is specified by the Chief Engineer in EUR/kW IT and is added to the gap directly (no red_b). LV copper (2 / 6 / 15 EUR/kW IT is per 24 kA = 20 MW IT run) carries red_b = 4/3 because the 4-to-make-3 trains each carry their own LV run, so installed busduct = 4/3 x IT; footprint carries red_c = 1.25 (as Project 1 space_value). Break-even SST price = Project 1 break-even (418.0724 base, 437.2920 like-for-like, exact; shifts are taken from the exact values) + total credit / red_c.
+
+**Approval, Chief Engineer (2026-12-10).**
+(a) The UPS Ride-Through Synergy model and the 6 to 10 C BBU exception are removed from Exp #4E entirely; the project keeps the single LFP 2C rule (CLAUDE.md). Exp #4E covers only the SST-exclusive systemic terms (Gamma-3) and the AFE break-even.
+(b) The Gamma-3 parametric Low-Estimate inputs (footprint increment, LV AC copper, cooling CAPEX, urban white-space value) are approved as parametric sensitivity inputs, subject to the final primary-source review (Gamma-4, section 12).
+
+## 12. Deep Primary-Source Audit (Γ4 & A1) (data-researcher, 2026-12-13; register only, no code / CSV / figure changed)
+
+Rule: a finding counts only if the primary page was opened and read (WebFetch). Search snippets are not evidence. PDFs that could not be parsed in this environment (no poppler / pdftotext) are marked **unverified primary → Limitation Γ4**. USD→EUR at 1.1193. Proposed tags below are **proposals for the Chief Engineer**; config values are unchanged until a CE decision.
+
+### 12.1 NVIDIA 800 VDC / OCP (Γ4)
+
+| Document read (URL) | Confirms | Changes / flags | Tag |
+|---|---|---|---|
+| NVIDIA Tech Blog, "NVIDIA 800 VDC Architecture Will Power the Next Generation of AI Factories", https://developer.nvidia.com/blog/nvidia-800-v-hvdc-architecture-will-power-the-next-generation-of-ai-factories/ | NVIDIA evaluates both "traditional transformer-based and solid-state transformer (SST) approaches" → Project 1 B vs C is a fair comparison | "up to 5%" end-to-end efficiency vs 54 V; "45%" copper reduction vs 415 VAC refers to rack/row busway, **not** to the 20 MW LV AC run of 4E | High (quotes); Low-Estimate as a basis for the 4E copper line |
+| NVIDIA Tech Blog, "Building the 800 VDC Ecosystem for Efficient, Scalable AI Factories", https://developer.nvidia.com/blog/building-the-800-vdc-ecosystem-for-efficient-scalable-ai-factories | Storage acts as "a low-pass filter" (= our HESS concept); rack swings "around 30% to 100%" "in milliseconds"; facility swings "hundreds of megawatts … in seconds" | **Topology flag:** "supercapacitors are placed close to the compute racks"; "facility-level BESS … at the utility interconnection". Our SC sits on the facility 800 V bus, which is a design choice, not the NVIDIA reference | High |
+| NVIDIA Tech Blog, "How New GB300 NVL72 Features Provide Steady Power for AI", https://developer.nvidia.com/blog/how-new-gb300-nvl72-features-provide-steady-power-for-ai | GB300 PSU storage 65 J/GPU; peak grid demand "up to 30%" lower; ramp "aligned with the ramp rates the grid can tolerate" | **No published MW/s or %/s ramp number** (parameters only in an image table). SST_RAMP_MW_PER_S = 0.5 (sweep 0.1–2.0) stays a modelling assumption. The external HESS must be justified **over** the in-PSU firmware smoothing / capacitor baseline | High (quotes); ramp: no source exists |
+| NVIDIA, "800 VDC Architecture" product page, https://www.nvidia.com/en-us/data-center/technologies/800-vdc-architecture/ | MGX power rack lists "power smoothing, battery backup" | No m²/MW footprint, no copper figure | High |
+| OCP news, "Powering the next era of AI: how Google, Microsoft and NVIDIA are standardizing…", opencompute.org (2026) | MVAC→800 VDC via "transformer rectifiers or solid-state transformer skids" (co-equal); "optional BESS integration" with "direct DC coupling" on the 800 VDC backbone (supports the DC-coupled HESS premise); OCP SST Spec v0.3 exists | Mt Diablo output "±400 or 0–800 VDC"; native 800 V with Mt Diablo 2.0 | High (qualitative) |
+| SemiAnalysis, "Inside the 800VDC Revolution" (analyst, secondary), https://newsletter.semianalysis.com/p/inside-the-800vdc-revolution-part | SST η 98–98.5 % state of the art (ETH 13.2 kV→800 V prototype 98 % @ 400 kW) → ETA_SST 0.9885 is at the **top** of the range | **SST cost estimate $1.0–1.5 M/MW = €893–1 340/kW**, vs Project 1's 602.7 €/kW (RMB 4 500/kW, China basis). Avoided LV equipment $0.55 M/MW (€491/kW) + rectifier $0.20 M/MW (€179/kW). The SC role is described as "microsecond-to-millisecond", which is at the edge of our seconds-scale use. Western estimate vs China quote: **the market and region basis of Project 1 prices must be stated** | Medium (analyst estimate); Low-Estimate as a price |
+| **Unverified primary → Γ4** | NVIDIA "800 VDC White Paper V2" PDF; OCP Mt Diablo Disaggregated Power Rack Spec v1.0.0 (§7.1.3 ride-through, §7.2 energy storage); OCP SST Design Spec v0.3 (all PDFs, not parseable here) | | |
+
+### 12.2 OEM 800 VDC / SST / MV rectifier (Γ4)
+
+| Document read (URL) | Confirms | Changes / flags | Tag |
+|---|---|---|---|
+| eeNews Europe, "Solid-state transformers at the heart of 800V AI datacentre power", https://www.eenewseurope.com/en/solid-state-transformers-at-the-heart-of-800v-ai-datacentre-power/ | Vertiv PowerNexus 5 MW MV SST "98% AC-to-DC efficiency"; SolarEdge SST up to 34.5 kV, single stage | Vertiv SST is **liquid-cooled and outdoor** ("recover valuable indoor space"). The 4E cooling term assumes an indoor SST loading an air-cooled room (COP 4.7); an outdoor liquid-cooled SST would shift the 4E cooling term in favour of the SST (sign/size not re-computed) | Medium (vendor claim via trade press) |
+| Delta GTC 2026 pages: https://www.deltapowersolutions.com/en/mcis/news-2026-delta-exhibits-energy-saving-solutions-for-800-vdc-at-nvidia-gtc-2026.php ; https://brandnews.deltaww.com/EN/IoTSolutionsDetail/12772 | 660 kW in-row power racks, AC-DC η up to 98 %; 80 kW BBU per shelf | **Project 1's "Delta 2026: 1.0 m²/MW" was NOT found on these pages**; the SST has no rating, η or size there | Project 1 space input: Low-Estimate until a primary page is found |
+| pv magazine USA, 2026-11-20, "Delta BESS U Series and 800 VDC SST power system…", https://pv-magazine-usa.com/2026/11/20/delta-bess-u-series-and-800-vdc-sst-power-system-target-space-savings-and-ai-load-swings/ | Delta pairs the SST with "high C-rate batteries to handle rapid AI load swings" (batteries, not SC) | Only footprint figure: "roughly 40%" saving for back-to-back deployment (relative, no m²/MW) | Medium |
+| EE Power, Eaton interview, https://eepower.com/market-insights/exclusive-interview-aerospace-quality-at-automotive-volumes-to-power-ai-racks/ | Eaton SST "in development", deployed and certified "in 2027" | No observed SST price before COD 2029 is possible from Eaton | High |
+| StorageReview, ABB Infinitus 800 VDC, https://www.storagereview.com/news/abb-infinitus-brings-a-source-to-rack-800-vdc-portfolio-to-ai-data-centers | ">5%" efficiency gains; platform "isn't available today" | Qualitative only | Medium |
+| Skeleton / DG Matrix news, skeletontech.com | DG Matrix SST: 12–34.5 kV AC → HVDC, single stage, natively 800 VDC; only primary pairing of an SC vendor with an SST vendor | No η, kW or kWh | High (qualitative) |
+| **Unverified primary → Γ4** | Heron Power datasheet / press release (host not reachable); Vertiv official pages (HTTP 403); Schneider blog (403) | | |
+
+### 12.3 Supercapacitor modules and 800 V DC/DC (Γ4)
+
+| Document read (URL) | Confirms | Changes / flags | Tag |
+|---|---|---|---|
+| Skeleton GrapheneCBU / GrapheneGPU page, https://www.skeletontech.com/graphene-gpu-ai-peak-load-shaving | An 800 VDC SC product exists: GrapheneCBU 800, 240 kW peak / 160 kW nominal, liquid-cooled, MGX-compatible | No energy, cycle life or price | High (existence) |
+| Skeleton SkelCap cells, https://www.skeletontech.com/en/skelcap-supercapacitors | SCF3400 3.0 V 3 400 F (≈4.25 Wh/cell); SCX5000 3.0 V 5 000 F | "Pricing requires contacting sales" → no public price | High (specs) |
+| DigiKey, Eaton XLR module highlight, https://www.digikey.com/en/product-highlight/e/eaton/xlr-supercapacitor-module | XLR-48 48 V 166 F (≈54.5 Wh); "millions of charge/discharge cycles"; "up to a 20-year lifespan" → consistent with SC_CYCLE_LIFE 1e6 and SC calendar life High 20 y | Ratings are at 48–51 V module level, not 800 V string level (balancing not covered) | Medium-High |
+| DigiKey, SKELCAP-SCF3200 | 1 500 h @ 65 °C stress rating (not a calendar life); obsolete; no price | | High (as stated) |
+| **No source found** | SC_MODULE_EUR_PER_KWH 6 000 / 11 000 / 20 000; DCDC_BESS_EUR_PER_KW 50 / 85 / 130; DCDC_SC_EUR_PER_KW 70 / 110 / 160 (no manufacturer, tender or government price was read). The SemiAnalysis "$200k/MW" BBU rack figure is €/kW for BBU racks and must not be used for LFP €/kWh | | Remain [CE decision] / Low-Estimate |
+| **Unverified primary → Γ4** | DOE Supercapacitor Technology Strategy Assessment 2023 (PDF); Eaton XLR datasheet PDF (timeout); Skeleton SCF3400 / SKELMOD datasheets (PDF) | | |
+
+### 12.4 FCR LER energy, SO GL Art. 156 (A1)
+
+| Document read (URL) | Confirms | Changes / flags | Tag |
+|---|---|---|---|
+| German TSOs, "PQ-Bedingungen für FCR, aFRR und mFRR in Deutschland" v1.05 (05.07.2024), regelleistung.net, read in full | §3.1.6: 15-min minimum activation period applies per SO GL Art. 156(9) while no Tmin under Art. 156(10) is fixed; the alert-state value may move "zwischen 15 und 30 Minuten" after the Art. 156(11) CBA | **Our 0.25 h per direction is only the alert-state term, not the full requirement.** German PQ storage per 1 MW marketable: symmetric **0.83 MWh** (= 0.5 + max{0.25; 0.25} + 0.08) ≈ **0.415 h per direction**; asymmetric 0.42 MWh (0.25 + max{0.125; 0.125} + 0.04). Also P_max ≥ 1.25 × P_offered. Values are at the connection point, before SoC-window / η derating | Medium (partially verified: TSO text read; legal text not) |
+| ENTSO-E CE TSOs' Tmin proposal, explanatory document (42 pp.), read in full | TSOs recommend Option D: Tmin_LER = **30 min** for all LER, with an interim period for existing units | If adopted, the alert-state term rises from 0.25 h to **0.5 h** per direction | Medium (proposal, not decision) |
+| ACER Decision 01/2026 and ACER news "Regulators request more time…" (4 Dec 2025, updated 7 Jul 2026), read | The CE Tmin is **open**: referred to ACER on 7 Jul 2026, decision due within 6 months (≈ Jan 2027); NRAs flag over-dimensioning from normal-state depletion | 15 vs 30 min is genuinely undecided at 2026-12-13 | High (that it is open) |
+| **Unverified primary → Γ4** | EUR-Lex text of Reg. (EU) 2017/1485 Art. 156(9)–(13) (EUR-Lex returned empty content; Art. 156 known only via the quotations above); FCR Cooperation rules; REE CBA methodology PDF | | |
+
+**Verdict on `FCR_LER_ENERGY_H_PER_DIRECTION = 0.25`:** correct as the alert-state term under today's 15-min rule, but **understates the German PQ requirement** (≈ 0.415 h per direction, symmetric product) and could double to 0.5 h if Tmin = 30 min is adopted. Proposed tag: **Medium (partially verified)**. It must **not** be upgraded to High (legal text unread, Tmin open). Proposed sensitivity for a later CE decision: Low 0.25 / Base 0.415 / High 0.5+ h. Not applied: 4D / 4E CSVs are unchanged. A larger LER only lowers the FCR value (more MWh per offered MW); it does not touch the like-for-like SST gap (flag 0).
+
+### 12.5 Peak shaving and the German demand charge (A1)
+
+| Document read (URL) | Confirms | Changes / flags | Tag |
+|---|---|---|---|
+| Netz Leipzig, Preisblatt NNE Strom 2026, https://files.l.de/lde-typo3/Netz/Downloads/Netznutzung/Strom/Netz_Leipzig_Preisblatt_NNE_Strom_2026_final.pdf (9 pp., read in full) | MV ≥ 2 500 h/a: **101.62 €/kW/a** net (120.93 gross), energy price 1.62 ct/kWh; < 2 500 h/a: 12.16 €/kW/a + 5.19 ct/kWh; Monatsleistungspreis MV 16.94 €/kW/month | **The Base 166.4 and High 183.0 €/kW-yr in the register row of section 3 (tagged High) are NOT found on this sheet.** Only 101.62 is traceable. The register row's High tag applies only to the Low value; Base/High become **no source found** pending CE review | High (101.62); Base/High: unsourced |
+| §17 StromNEV, https://www.gesetze-im-internet.de/stromnev/__17.html | §17(2): annual charge = Jahresleistungspreis × **Jahreshöchstleistung** (single annual maximum) | One missed 15-min interval in a year resets the whole saving; for a flat AI-training load (high load factor) this makes reliable peak shaving harder than the 4D model assumes (realisation 1.0). The 15-min interval and the 2 500 h band are not in §17 (tariff-sheet level) | High (mechanism) |
+| §19 StromNEV, https://www.gesetze-im-internet.de/stromnev/__19.html | §19(2) atypical use and intensive use (≥ 7 000 h/a and > 10 GWh; reductions at 7 000 / 7 500 / 8 000 h) | A flat 20 MW AI load may qualify for **intensive-use** reductions, which would lower the effective demand charge and the peak-shave value; atypical use is unlikely at a high load factor | Medium-High (statute read; BNetzA practice not) |
+| **No source found / unverified** | PEAK_SHAVE_ENERGY_H_PER_MW, PEAK_SHAVE_EVENTS_PER_YR, PEAK_SHAVE_MAX_FRAC_OF_IT (EPRI / LBNL / IEEE / NREL: nothing opened; PNNL-39627 listed, not opened); FCR_NET_REVENUE 18/32/48 (Modo Energy login-gated); FCR_THROUGHPUT 600/1000/1500 | | Remain Low-Estimate (CE-approved Fermi sensitivity, 2026-12-10) |
+
+### 12.6 What remains genuinely unavailable publicly (input for README Limitation Γ4)
+1. Any manufacturer SST or MV-rectifier price (€/kW); only an analyst estimate (SemiAnalysis €893–1 340/kW) exists, and Eaton / Heron SSTs are not commercial before 2027.
+2. A primary m²/MW footprint figure (Project 1's "Delta 2026: 1.0 m²/MW" not found; Delta gives only ~40 % relative); LV AC copper €/kW.
+3. A published grid / GPU ramp-rate limit in MW/s (NVIDIA GB300 values only in an image table).
+4. Supercapacitor module / system €/kWh and 800 V bidirectional DC/DC €/kW (quote-only).
+5. The EUR-Lex Art. 156 text (not retrievable here) and the final CE Tmin (ACER decision ≈ Jan 2027).
+6. AI-data-center peak-shaving duration / events / depth; FCR realised revenue (login-gated) and FCR throughput.
+7. PDFs saved but not parseable in this environment (NVIDIA white paper V2, OCP Mt Diablo v1.0.0, OCP SST v0.3, DOE SC assessment, REE CBA): could be read later with `pdftotext` (poppler), then re-tagged.
+
+### 12.7 Items flagged for a Chief Engineer decision (no value changed yet)
+- (a) Demand charge Base 166.4 / High 183.0: unsourced on the cited Netz Leipzig sheet → re-source or replace.
+- (b) FCR LER: 0.25 h → proposed sensitivity 0.25 / 0.415 / 0.5 h.
+- (c) Project 1 space input "Delta 2026 1.0 m²/MW": downgrade to Low-Estimate.
+- (d) SST price basis: Project 1 China quote (602.7 €/kW) vs Western analyst estimate (€893–1 340/kW): state region and market basis in the README.
+- (e) SC placement: NVIDIA puts SC at the rack; our facility-bus SC is a design choice to state explicitly.
+- (f) 4E cooling: Vertiv's MV SST is outdoor and liquid-cooled → the 4E indoor-SST cooling assumption is conservative against the SST.
