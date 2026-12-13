@@ -174,8 +174,11 @@ uv = rs[(rs.hardware_state == "sc_n1_one_string_lost") & (rs.v_dc_min_v < 640)]
 vlo, vhi = uv.v_dc_min_v.min(), uv.v_dc_min_v.max()
 e1 = rs[(rs.case_id == "R3_C1_tau180_0p1mws|intact|b2b_drops")].iloc[0]; e2 = rs[(rs.case_id == "R2_C2_tau30_0p1mws|intact|b2b_drops")].iloc[0]
 axS = fig.add_subplot(gs[2, :]); axS.axis("off")
-axS.text(0.0, 0.5, ("4F-A4 extended N-1 (exp4f_resilience_extended.csv): BESS N-1 (1 of 4 LFP racks lost) survives in every case where intact survives (2C held)" if ok else "BESS N-1: see CSV (not all intact-surviving cases survive)")
-         + f"; SC N-1 remains the UVLO risk (V_dc min {rnd(vlo,0)}-{rnd(vhi,0)} V, limit 640 V).\nR2 b2b_drops intact: C1 @ {int(e1.tau_s)} s chopper {rnd(e1.e_chopper_kwh)} kWh vs C2 @ {int(e2.tau_s)} s {rnd(e2.e_chopper_kwh)} kWh.",
+scn = rs[rs.hardware_state == "sc_n1_one_string_lost"]
+n_sc, n_sc_fail, n_uv = len(scn), int((scn.survives != 1).sum()), len(uv)
+n_ch = n_sc_fail - n_uv
+axS.text(0.0, 0.5, ("Extended N-1 resilience summary (exp4f_resilience_extended.csv): BESS N-1 (1 of 4 LFP racks lost) survives in every case where intact survives (2C held);\n" if ok else "BESS N-1: see CSV (not all intact-surviving cases survive)")
+         + f"SC N-1 fails in {n_sc_fail} of {n_sc} cases ({n_uv} by UVLO, V_dc min {rnd(vlo,0)}-{rnd(vhi,0)} V vs 640 V limit; the other {n_ch} by chopper over-voltage).\nRegime 2 (0.1 MW/s) intact b2b_drops: C1 @ {int(e1.tau_s)} s chopper {rnd(e1.e_chopper_kwh)} kWh vs C2 @ {int(e2.tau_s)} s {rnd(e2.e_chopper_kwh)} kWh.",
          transform=axS.transAxes, fontsize=9.5, va="center", color=INK, bbox=dict(boxstyle="round,pad=0.5", fc="#f6f6f6", ec=GRID))
 os.makedirs(OUT, exist_ok=True)
 fig.savefig(os.path.join(OUT, "13_exp4f_closure_audit.png"), dpi=DPI_PNG)
