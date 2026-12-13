@@ -12,9 +12,24 @@ Scope: 20 MW IT, 20 kV AC to 800 V DC, COD 2029, 15-year horizon, 5 % real WACC 
 | What does the HESS cost (Base, 0.5 MW/s, C2 @ tau* = 90 s)? | **79.4 EUR/kW IT (1.59 MEUR)**, 15-y TCO | `exp3_tco_tau_sweep.csv` |
 | vs GB200 software power smoothing | **about 7.3x cheaper** (580.0 vs 79.4 EUR/kW IT). Break-even software overhead 1.44 % (modelled 10.5 %) | `exp3_dc_vs_ac_tco.csv`, `exp3_breakeven.csv` (BE7) |
 | vs legacy 20 kV AC-coupled storage | **+81.8 EUR/kW IT cheaper** (of which +34.9 pure coupling effect). Legacy Reference Benchmark only, **not credited to the SST gap** (flag 0) | `exp3_dc_vs_ac_tco.csv` |
-| Like-for-like SST verdict | A conventional 50 Hz transformer + SiC PFC/AFE rectifier also ends at 800 V DC and can host the same DC-HESS (dCAPEX AFE = 0, Project 1 workbook G16), so **the HESS cost cancels**. Adding SST-exclusive systemic benefits (Gamma-3 = +11.04 EUR/kW IT) gives a gap of **-219.8 EUR/kW IT** (Project 1 reference -230.825). Break-even SST CAPEX 426.9 EUR/kW | `exp4e_systemic_bridge.csv`, `exp4e_afe_breakeven.csv` |
+| Like-for-like SST verdict | A conventional 50 Hz transformer + SiC PFC/AFE rectifier also ends at 800 V DC and can host the same DC-HESS (its rectifier is already a SiC PFC/AFE stage, so dCAPEX AFE = 0), so **the HESS cost cancels**. Adding SST-exclusive systemic benefits (+11.04 EUR/kW IT) to the Static Reference Baseline (-230.825, below) gives a gap of **-219.8 EUR/kW IT**. Break-even SST CAPEX 426.9 EUR/kW | `exp4e_systemic_bridge.csv`, `exp4e_afe_breakeven.csv` |
 
-Price-basis caveat: Project 1's SST price (602.7 EUR/kW) is a **Chinese market quote**; Western analyst estimates are **893 to 1 340 EUR/kW** (SemiAnalysis). A higher SST price makes the SST case more expensive, so -219.8 EUR/kW IT is a **conservative bound in favour of the SST** (register 12.11 item 4).
+Price-basis caveat: the baseline SST price (602.7 EUR/kW) is a **Chinese market quote** (RMB 4 500/kW); Western analyst estimates are **893 to 1 340 EUR/kW** (SemiAnalysis). A higher SST price makes the SST case more expensive, so -219.8 EUR/kW IT is a **conservative bound in favour of the SST** (register 12.11 item 4).
+
+### Static Reference Baseline (SST vs conventional 800 V DC chain)
+
+The SST gap used throughout is a static 15-year NPV comparison, per kW IT, of two ways to feed the same 800 V DC bus from 20 kV AC (20 MW IT, 15-year horizon, 5 % real WACC, real 2026 EUR, electricity 135 EUR/MWh, load factor 0.75):
+- **Conventional chain:** 50 Hz MV transformer (23.72 EUR/kVA, 30-year life) + SiC PFC/AFE rectifier (334.85 EUR/kW), installed-capacity factor 4/3 (4-to-make-3 redundancy).
+- **SST chain:** solid-state transformer at 602.7 EUR/kW (Chinese market quote, RMB 4 500/kW; 15-year life), installed-capacity factor 1.25 (4+1 redundancy).
+
+| NPV term, SST chain minus conventional chain | EUR/kW IT |
+|---|---|
+| Net CAPEX premium of the SST (753.42 SST - 478.10 conventional - 6.07 footprint credit at 1.0 m2/MW) | -269.25 |
+| PV of the +0.5 pp efficiency gain | +46.03 |
+| Year-15 residual value of the conventional transformer (30-year life) | -7.61 |
+| **Static Reference Baseline gap** | **-230.825** |
+
+This baseline already credits 1.0 m2/MW of footprint and +0.5 pp of efficiency to the SST; this study adds only benefits outside it (Section 5).
 
 ### Key results
 
@@ -25,7 +40,7 @@ Price-basis caveat: Project 1's SST price (602.7 EUR/kW) is a **Chinese market q
 | HESS 15-y TCO, Regime 2 (0.1 MW/s), C1 @ 180 s / C2 @ 20 s (rule) / C2 @ 30 s (global min) | 122.95 / 129.77 / 128.35 EUR/kW IT | `exp3_tco_tau_sweep_0p1mws.csv` |
 | GB200 software smoothing (alternative to storage) | 579.99 EUR/kW IT | `exp3_dc_vs_ac_tco.csv` |
 | DC vs legacy AC benchmark: coupling only / total (coupling + controller + tau) | +34.86 / +81.79 EUR/kW IT | `exp3_dc_vs_ac_tco.csv` |
-| Like-for-like SST gap (Project 1 -230.825 + Gamma-3) | -219.79 EUR/kW IT | `exp4e_afe_breakeven.csv` |
+| Like-for-like SST gap (Static Reference Baseline -230.825 + SST-exclusive systemic benefits) | -219.79 EUR/kW IT | `exp4e_afe_breakeven.csv` |
 | Dual-Use (verified, Exp #4F), best realistic case | +26.04 EUR/kW IT at 101.62 EUR/kW-yr, 1 h peak, 100 % realisation; flag 0 | `exp4f_dual_use_audit.csv` |
 | C2 vs C1 cross-charging energy | -99.2 % (32.38 to 0.271 kWh per 300 s profile) | `outputs/summary_exp2.json` |
 
@@ -74,7 +89,7 @@ Method: periodic steady-state (limit-cycle) sizing with +10 % margin, LFP augmen
 
 Source: `exp3_tco_tau_sweep.csv`, `exp3_tco_tau_sweep_0p1mws.csv`. In R2 the C2 INFEASIBLE band at tau >= 180 s (periodic UVLO / SoC drift) is a property of the frozen sizing rule, not proof that no design exists.
 
-**Legacy AC-coupled benchmark** (20 kV AC storage, SST lag <= 2 ms; `exp3_dc_vs_ac_tco.csv`): DC-coupled saves +34.86 EUR/kW IT from coupling alone (C1 @ 5 s, like-for-like), +28.95 from controller C2, +17.97 from tau*, **+81.79 EUR/kW IT in total** (35.4 % of the Project 1 gap magnitude, by the file's own coverage metric). Per the Chief Engineer reporting rule this is a **Legacy Reference Benchmark**: it is not credited to the like-for-like SST gap (flag 0). Break-even AC-coupled total price 99.2 EUR/kW (vs C1) / 30.8 EUR/kW (vs C2) in `exp3_breakeven.csv` (BE6a, BE6b).
+**Legacy AC-coupled benchmark** (20 kV AC storage, SST lag <= 2 ms; `exp3_dc_vs_ac_tco.csv`): DC-coupled saves +34.86 EUR/kW IT from coupling alone (C1 @ 5 s, like-for-like), +28.95 from controller C2, +17.97 from tau*, **+81.79 EUR/kW IT in total** (35.4 % of the Static Reference Baseline gap magnitude, by the file's own coverage metric). Per the Chief Engineer reporting rule this is a **Legacy Reference Benchmark**: it is not credited to the like-for-like SST gap (flag 0). Break-even AC-coupled total price 99.2 EUR/kW (vs C1) / 30.8 EUR/kW (vs C2) in `exp3_breakeven.csv` (BE6a, BE6b).
 
 ![06](outputs/06_tco_tau_sweep.png)
 ![07](outputs/07_dc_vs_ac_coupling.png)
@@ -116,15 +131,15 @@ Only SST-exclusive terms are added (`exp4e_systemic_bridge.csv`, `exp4e_afe_brea
 
 | Step | Low | Base | High (EUR/kW IT) |
 |---|---|---|---|
-| Project 1 like-for-like gap (C minus B, NPV) | -230.825 | -230.825 | -230.825 |
+| Static Reference Baseline gap (SST minus conventional, NPV) | -230.825 | -230.825 | -230.825 |
 | Footprint increment above the credited 1.0 m2/MW | 0.00 | +3.04 | +18.21 |
 | LV AC copper (chain B only) | +2.67 | +8.00 | +20.00 |
 | Net indoor cooling | -7.74 | 0.00 | +3.87 |
-| **Gamma-3 total** | **-5.07** | **+11.04** | **+42.08** |
+| **SST-exclusive systemic benefits, total** | **-5.07** | **+11.04** | **+42.08** |
 | **Like-for-like SST gap** | **-235.90** | **-219.79** | **-188.74** |
-| Break-even SST CAPEX (EUR/kW installed; Project 1 reference price 602.7) | 414.0 | 426.9 | 451.7 |
+| Break-even SST CAPEX (EUR/kW installed; baseline price 602.7) | 414.0 | 426.9 | 451.7 |
 
-Urban space-constrained upside (separate line, **not** in Base, flag 0): **+9.38 (Base)** and **+75.0 (High)** EUR/kW IT; Base gap including it would be -210.4. Gamma-3 inputs are Low-Estimate (no primary source).
+Urban space-constrained upside (separate line, **not** in Base, flag 0): **+9.38 (Base)** and **+75.0 (High)** EUR/kW IT; Base gap including it would be -210.4. The systemic-benefit inputs are Low-Estimate (no primary source).
 
 Note: UPS ride-through synergy and the 6 to 10C BBU exception were **removed by Chief Engineer decision (2026-12-10)**; the project keeps the single LFP 2C rule (register section 11). A passive-rectifier AFE premium is shown only as a sensitivity, never in the gap.
 
@@ -176,13 +191,21 @@ Within this audit, every FEASIBLE periodic design stays within 791.2 to 808.7 V,
 
 **Limitations** (details in Section 12 of `docs/assumptions_register.md`)
 
-1. **Model fidelity:** 1 ms averaged model with C_dc = 0.5 F; OCP recommends about 50 mF, which needs a switching/EMT model with dt < 1 ms.
-2. **Dual-Use:** parametric model, not an 8 760 h dispatch; 50 % realisation is unsourced; C2b guard gain (7 MW/pu) and limit (0.35 MW) are unsourced.
-3. **Sourcing:** no OEM quotes for SST, SC or 800 V DC/DC; 20 kV SST maturity risk toward 2029; the systemic-benefit inputs (footprint, LV copper, cooling, urban premium) are Low-Estimate with no primary source; the limits 760 to 840 V, 640 V, 835 V and LFP 2C are internal design thresholds, not industry-specified values.
+1. **Limitation 1, model fidelity:** 1 ms averaged model with C_dc = 0.5 F; OCP recommends about 50 mF, which needs a switching/EMT model with dt < 1 ms.
+2. **Limitation 2, Dual-Use:** parametric model, not an 8 760 h dispatch; 50 % realisation is unsourced; C2b guard gain (7 MW/pu) and limit (0.35 MW) are unsourced.
+3. **Limitation 3, sourcing:** no OEM quotes for SST, SC or 800 V DC/DC; 20 kV SST maturity risk toward 2029; the systemic-benefit inputs (footprint, LV copper, cooling, urban premium) are Low-Estimate with no primary source; the limits 760 to 840 V, 640 V, 835 V and LFP 2C are internal design thresholds, not industry-specified values.
 
 Note: "INFEASIBLE" means "not sizable by the frozen periodic sizing rule", not "no design exists". tau* of 180 to 240 s is a grid-edge bound.
 
 Full input list, confidence tags and CE decisions: `docs/assumptions_register.md`.
+
+## Key Takeaways
+
+1. **An 800 V DC-coupled HESS is mandatory, and cheap.** Neither the SST alone (V_dc 529.0 V) nor a 2C-sized BESS alone (584.1 V, UVP trip from its 50 ms lag) holds the bus; the HESS does (791.2 to 808.7 V). With smart control C2 it costs **79.4 EUR/kW IT** over 15 years (**92.2** at DOE supercapacitor pricing), **6.3 to 7.3x cheaper** than GB200 software power smoothing (580 EUR/kW IT) and **81.8 EUR/kW IT cheaper** than legacy 20 kV AC-coupled storage.
+2. **The controller choice depends on the grid ramp limit.** At 0.5 MW/s, C2 is the clear winner (79.4 vs 83.2 EUR/kW IT for C1, and it stays ahead at DOE SC prices). At a strict 0.1 MW/s, C2 is the most expensive at Base duty (129.8); the C2b hybrid guard is feasible at all 15 tau points and costs **122.50 EUR/kW IT**, a tie with C1 (122.95), cheaper at High duty (143.0 vs 156.1) and dearer at Low duty (105.4 vs 95.9).
+3. **The like-for-like SST gap stays negative: -219.8 EUR/kW IT.** The conventional transformer + SiC AFE rectifier also ends at 800 V DC and can host the same HESS, so the HESS does not favour either chain. SST-exclusive systemic benefits close only 11.0 EUR/kW IT of the -230.825 baseline. The SST breaks even at **426.9 EUR/kW**, below the 602.7 EUR/kW Chinese market quote already used; at Western estimates (893 to 1 340 EUR/kW) the gap would be wider, so -219.8 is a conservative bound in favour of the SST.
+4. **Real German market rules shrink Dual-Use to almost nothing.** With the 0.415 h FCR energy requirement (PQ-Bedingungen v1.05), FCR-only earns **+0.65 EUR/kW IT**. With the verified 101.62 EUR/kW-yr demand charge (Netz Leipzig) and the StromNEV section 17 single-peak rule, stacked services earn **0.65 to 26 EUR/kW IT** (26.04 only for a 1 h peak at 100 % realisation). None of it is credited to the SST gap (flag 0).
+5. **Spend N+1 redundancy on supercapacitors, not on the battery.** Losing one of four LFP racks never changes survival (the BESS survives wherever the intact design survives), while losing a supercapacitor string fails 9 of 9 cases (6 by UVLO at 610 to 638 V, 3 by chopper). Covering it costs **+13.0 EUR/kW IT** of extra SC in R1 (+22.7 % SC) and +31.7 in R2.
 
 ## 7. Repository structure and reproducibility
 
@@ -200,7 +223,7 @@ outputs/01-13_*.png        figures; summary.json, summary_exp2.json
 
 Setup: Python 3 with `numpy`, `pandas` and `matplotlib`; run from the repository root.
 
-**External dependency (Project 1).** Exp #4E reads the Project 1 SST break-even model (`src/sst_model.py` of the separate *sst-datacenter-800vdc* project) read-only, from `~/Desktop/sst-datacenter-800vdc/src`. That project is not part of this repository. Without it, `src/run_experiment4e_systemic.py` cannot run, and `python3 src/verify_physics.py` stops with `ModuleNotFoundError` at the first Exp #4E check that recomputes the Project 1 gap (the 43/43 PASS above was obtained with Project 1 present). The audited Exp #4E results (`results/exp4e_*.csv`, `outputs/12_*.png`) are committed, and Experiments #1 to #4D and #4F run stand-alone.
+**External dependency.** Exp #4E imports, read-only, the static SST break-even model behind the Static Reference Baseline (`src/sst_model.py` of the separate *sst-datacenter-800vdc* repository, expected at `~/Desktop/sst-datacenter-800vdc/src`). It is not part of this repository. Without it, `src/run_experiment4e_systemic.py` cannot run, and `python3 src/verify_physics.py` stops with `ModuleNotFoundError` at the first Exp #4E check that recomputes the baseline gap (the 43/43 PASS above was obtained with that model present). The audited Exp #4E results (`results/exp4e_*.csv`, `outputs/12_*.png`) are committed, and Experiments #1 to #4D and #4F run stand-alone.
 
 ```
 python3 src/verify_physics.py          # 43/43 PASS, about 11 min
