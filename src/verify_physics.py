@@ -973,7 +973,7 @@ def _e4e_p1():
 
 
 def test_exp4e_gap_and_breakeven_independent():
-    """Independent recompute of the base gap and of one break-even row from closed forms and Project 1 (read-only)."""
+    """Independent recompute of the base gap and of one break-even row from closed forms and static baseline (read-only)."""
     p1m = _e4e_p1()
     p = p1m.Params()
     ann = sum((1 + C.WACC) ** -t for t in range(1, C.HORIZON_YEARS + 1))
@@ -1011,14 +1011,14 @@ def test_exp4e_no_double_count():
     p1m = _e4e_p1()
     p = p1m.Params()
     for r in br:
-        if r["attribution"] == "already_in_project1_not_credited" and not r["item"].startswith("memo_"):
+        if r["attribution"] == "already_in_baseline_not_credited" and not r["item"].startswith("memo_"):
             assert r["pv_added_eur_per_kw_it"] == 0.0 and r["credited_to_like_for_like_gap_flag"] == 0, r["item"]
         if r["item"].startswith("memo_") or r["item"].startswith("Urban"):
             assert r["credited_to_like_for_like_gap_flag"] == 0, r["item"]
-    assert {r["item"] for r in br if r["attribution"] == "already_in_project1_not_credited"} >= {
+    assert {r["item"] for r in br if r["attribution"] == "already_in_baseline_not_credited"} >= {
         "P1_space_1p0_m2_per_mw", "P1_efficiency_0p5pp_electricity", "P1_B_rectifier_SiC_AFE_capex"}
     sp = [r for r in br if r["item"] == "P1_space_1p0_m2_per_mw"][0]
-    assert abs(sp["value_already_in_project1_eur_per_kw_it"] - p.space_value) < 1e-6
+    assert abs(sp["value_already_in_baseline_eur_per_kw_it"] - p.space_value) < 1e-6
     # space increment uses only m2/MW ABOVE the credited 1.0 (not 1.0 + increment)
     for r in (x for x in br if x["item"].startswith("footprint_increment")):
         inc = C.E4E_FOOTPRINT_INCREMENT_M2_PER_MW[r["case"]]

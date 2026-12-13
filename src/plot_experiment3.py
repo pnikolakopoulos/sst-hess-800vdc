@@ -281,11 +281,11 @@ def fig07() -> None:
                     va="bottom", fontsize=FS_NOTE, fontweight="bold", color=INK)
         if not is_total:
             cum_floor += val
-    # Project 1 gap (to scale)
+    # Static baseline gap (to scale)
     gap_pos = len(steps)
     gap_abs = abs(GAP_EUR_KW)
     ax.bar(gap_pos, gap_abs, width=0.8, color="white", edgecolor=INK, lw=LW, ls="--", zorder=3)
-    ax.annotate(f"Project 1\nSST gap\n{GAP_EUR_KW:.3f}\n{UNIT_KW}\n(NPV C − B,\nto scale)",
+    ax.annotate(f"Static baseline\nSST gap\n{GAP_EUR_KW:.3f}\n{UNIT_KW}\n(NPV C − B,\nto scale)",
                 (gap_pos, gap_abs / 2), ha="center", va="center", fontsize=FS_SMALL, color=INK,
                 bbox=dict(fc="white", ec="none", pad=2), zorder=5)
     ax.set_xticks(list(range(len(steps))) + [gap_pos])
@@ -347,7 +347,7 @@ def fig07() -> None:
             f"{sentence_with(dec.note.iloc[0], 'AC loss basis')}.")
     fig.text(0.06, 0.02, wrap(foot, 165), fontsize=FS_NOTE, color=INK2, va="bottom")
     fig.suptitle(f"Exp #3 - DC-coupled {C.V_DC_NOM_V:g} V vs AC-coupled {C.V_MV_AC_KV:g} kV HESS, "
-                 "and the Project 1 SST gap", x=0.06, ha="left", fontsize=13, fontweight="bold")
+                 "and the static baseline SST gap", x=0.06, ha="left", fontsize=13, fontweight="bold")
     save(fig, "07_dc_vs_ac_coupling.png")
 
 

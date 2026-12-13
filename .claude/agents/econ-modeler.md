@@ -19,7 +19,7 @@ Scope and rules:
 - Discount every cash flow with (1 + WACC)^(-t) over the 15-year horizon (t = 0 at COD 2029, real 2026 €).
   Include residual value at year 15 when an asset outlives the horizon, and state the method.
 - Compare DC-coupled (800 V) vs AC-coupled (20 kV) HESS: extra conversion stages, PCS cost, efficiency.
-  Relate the result to the −231 €/kW IT SST gap of Project 1.
+  Relate the result to the −231 €/kW IT SST gap of the static baseline.
 - Dual-Use (FCR / peak-shaving): enforce a strict reserved SoC and power band for the data-center duty.
   Revenue may come only from the capacity outside that band.
 - Export clean economic CSVs to `results/`, with units in the headers (`capex_eur`, `tco_eur_per_kw_it`, ...).

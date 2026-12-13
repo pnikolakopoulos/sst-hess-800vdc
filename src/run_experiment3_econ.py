@@ -99,7 +99,7 @@ RULES = (RULE_DECISION, RULE_GLOBAL)
 BISECT_ITER = 70
 SCAN_POINTS = 400                  # grid points for tau-shift scans
 SST_GAP_ABS_EUR_PER_KW_IT = abs(C.SST_GAP_EXACT_EUR_PER_KW_IT)
-ANNUITY_REF_5PCT_15Y = 10.3797     # check value (Project 1 / task statement), 5 %, 15 y
+ANNUITY_REF_5PCT_15Y = 10.3797     # check value (Static baseline / task statement), 5 %, 15 y
 ANNUITY_REF_TOL = 5e-5
 AC_LOWER_BOUND_NOTE = "lower bound: excludes cost of SST with <=2 ms lag and ~250 MW/s dP/dt"
 AC_FEASIBLE_NOTE = ("AC-coupled storage is only FEASIBLE (V_dc in 760-840 V, no chopper) with SST lag <= 2 ms and "
@@ -555,7 +555,7 @@ TORNADO = [  # key (P key), label, unit, low value, high value  (low / high = lo
     ("duty_frac", "Duty stress factor (Low-Stress / High-Stress scenario)", "1", duty_factor("low"), duty_factor("high")),
     ("wacc_frac", "WACC (real)", "1", C.WACC_RANGE[0], C.WACC_RANGE[1]),
     ("price_eur_per_kwh", "Electricity price", "EUR/kWh", C.ELECTRICITY_RANGE_EUR_PER_KWH[0], C.ELECTRICITY_RANGE_EUR_PER_KWH[1]),
-    ("eta_sst_frac", "ETA_SST (derived from Project 1; post-hoc)", "1", C.ETA_SST_FRAC["low"], C.ETA_SST_FRAC["high"]),
+    ("eta_sst_frac", "ETA_SST (derived from the static baseline; post-hoc)", "1", C.ETA_SST_FRAC["low"], C.ETA_SST_FRAC["high"]),
     # bounding sensitivities (low = base value / removed, high = see note)
     ("sc_cycle_limit_cycles", "BOUNDING (a): SC cycle limit off, life = calendar only (low = Base 1e6 cycles, high = inf)",
      "cycles", C.SC_CYCLE_LIFE_CYCLES, float("inf")),
@@ -813,13 +813,13 @@ def assumptions_rows():
     add("lfp_calendar_life_years", *(C.LFP_CALENDAR_LIFE_YEARS_CASES[k] for k in C.CASES), "y", f"{reg} s5 row 'LFP calendar life'", "Medium")
     add("sc_cycle_life_cycles", "", C.SC_CYCLE_LIFE_CYCLES, "", "cycles", f"{reg} s5 row 'SC cycle life' (Skeleton datasheet)", "High")
     add("sc_calendar_life_years", *(C.SC_CALENDAR_LIFE_YEARS_CASES[k] for k in C.CASES), "y", f"{reg} s5 row 'SC calendar life'", "Medium")
-    add("eta_sst_frac", *(C.ETA_SST_FRAC[k] for k in C.CASES), "1", f"{reg} s4 row ETA_SST (DERIVED from Project 1)", "Medium (derived)")
-    add("wacc_frac", C.WACC_RANGE[0], C.WACC, C.WACC_RANGE[1], "1", f"{reg} s1 row WACC (Project 1)", "High")
+    add("eta_sst_frac", *(C.ETA_SST_FRAC[k] for k in C.CASES), "1", f"{reg} s4 row ETA_SST (DERIVED from the static baseline)", "Medium (derived)")
+    add("wacc_frac", C.WACC_RANGE[0], C.WACC, C.WACC_RANGE[1], "1", f"{reg} s1 row WACC (Static baseline)", "High")
     add("electricity_eur_per_kwh", C.ELECTRICITY_RANGE_EUR_PER_KWH[0], C.ELECTRICITY_EUR_PER_KWH,
-        C.ELECTRICITY_RANGE_EUR_PER_KWH[1], "EUR/kWh", f"{reg} s1 row Electricity price (Project 1)", "High")
+        C.ELECTRICITY_RANGE_EUR_PER_KWH[1], "EUR/kWh", f"{reg} s1 row Electricity price (Static baseline)", "High")
     add("gb200_energy_overhead_frac", "", C.GB200_SMOOTHING_ENERGY_OVERHEAD_FRAC, "", "1",
         f"{reg} s6 row GB200 (arXiv:2508.14318 Sec. IV-B)", "Medium")
-    add("sst_gap_eur_per_kw_it", "", C.SST_GAP_EXACT_EUR_PER_KW_IT, "", "EUR/kW IT", f"{reg} s1 row SST gap (Project 1 sst_model.npv)", "High")
+    add("sst_gap_eur_per_kw_it", "", C.SST_GAP_EXACT_EUR_PER_KW_IT, "", "EUR/kW IT", f"{reg} s1 row SST gap (Static baseline static_sst_baseline.npv)", "High")
     for m in C.DUTY_MODES:
         add(f"duty_stress_frac_{m}", "", C.DUTY_STRESS_FRAC_PER_MODE[m], "", "1",
             "config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",

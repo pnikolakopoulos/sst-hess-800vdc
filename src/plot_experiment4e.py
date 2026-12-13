@@ -63,7 +63,7 @@ def cred(item):
 
 # ---- bridge data (all runtime) -------------------------------------------------------------
 for case in ("low", "base", "high"):
-    assert abs(row("FINAL_like_for_like_gap", case, "value_already_in_project1_eur_per_kw_it") - GAP) < 1e-9
+    assert abs(row("FINAL_like_for_like_gap", case, "value_already_in_baseline_eur_per_kw_it") - GAP) < 1e-9
 steps = [("footprint_increment_above_1p0_m2_per_mw", "Footprint increment\nabove 1.0 m²/MW"),
          ("LV_AC_copper_B_only", "LV AC copper\nBoP (B only)"),
          ("cooling_net_indoor", "Net cooling\n(± indoor heat)")]
@@ -77,8 +77,8 @@ fin = {c: row("FINAL_like_for_like_gap", c) for c in ("low", "base", "high")}
 assert abs(GAP + dafe_base + sum(row(i, "base") for i, _ in steps) - fin["base"]) < 1e-6
 urb = {c: row("Urban_Space_Constrained_Upside", c) for c in ("low", "base", "high")}
 assert (cred("Urban_Space_Constrained_Upside").credited_to_like_for_like_gap_flag == 0).all()
-p1_space = row("P1_space_1p0_m2_per_mw", "base", "value_already_in_project1_eur_per_kw_it")
-p1_eff = row("P1_efficiency_0p5pp_electricity", "base", "value_already_in_project1_eur_per_kw_it")
+p1_space = row("P1_space_1p0_m2_per_mw", "base", "value_already_in_baseline_eur_per_kw_it")
+p1_eff = row("P1_efficiency_0p5pp_electricity", "base", "value_already_in_baseline_eur_per_kw_it")
 
 fig = plt.figure(figsize=(17, 7.6))
 gs = fig.add_gridspec(1, 2, width_ratios=[1.2, 1], left=0.06, right=0.985, top=0.88, bottom=0.2, wspace=0.17)
@@ -88,15 +88,15 @@ fig.suptitle("Exp #4E - Systemic bridge: closing the like-for-like SST gap (20 M
 # ============================ Panel A ==========================================================
 sub = gs[0].subgridspec(2, 1, height_ratios=[0.12, 1], hspace=0.06)
 axz, ax = fig.add_subplot(sub[0]), fig.add_subplot(sub[1], sharex=None)
-axz.set_title("A  Waterfall: Project 1 gap → like-for-like gap (SST-exclusive items only)", pad=8)
-labels = ["Project 1\nSST gap", "ΔCAPEX_AFE\n(Base = 0)"] + [l for _, l in steps] + ["Like-for-like\nSST gap", "Urban space-\nconstrained\nupside"]
+axz.set_title("A  Waterfall: Static baseline gap → like-for-like gap (SST-exclusive items only)", pad=8)
+labels = ["Static baseline\nSST gap", "ΔCAPEX_AFE\n(Base = 0)"] + [l for _, l in steps] + ["Like-for-like\nSST gap", "Urban space-\nconstrained\nupside"]
 x = np.arange(len(labels))
 cum = GAP
 ax.bar(0, GAP + 300, bottom=-300, color=C_LOW_PARAM, width=0.6, alpha=0.9)
 ax.text(0, GAP - 3, rnd(GAP, 3), ha="center", va="top", fontweight="bold", fontsize=8.5, color="white")
 ax.plot([0.3, 0.7], [GAP, GAP], color=INK2, lw=LW_THIN)
 ax.plot([1 - 0.3, 1 + 0.3], [cum, cum], color=INK, lw=2.4)
-ax.annotate("= 0: already in Project 1's\nSiC PFC rectifier (P1 G16)", xy=(1, cum), xytext=(1, cum + 9), ha="center",
+ax.annotate("= 0: already in the static baseline's\nSiC PFC rectifier (rectifier input cell)", xy=(1, cum), xytext=(1, cum + 9), ha="center",
             fontsize=8, color=INK2, arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
 for k, (it, _) in enumerate(steps):
     v, lo, hi = row(it, "base"), row(it, "low"), row(it, "high")
@@ -128,9 +128,9 @@ ax.set_ylabel("NPV gap, SST (C) minus B [€/kW IT]")
 ax.axhline(GAP, color=INK2, lw=0.6, ls=":")
 ax.text(5.55, -108, "Base bars; whiskers = Γ3 Low / High", fontsize=8, color=INK2, ha="right", va="top")
 ax.text(3.0, -246, "Positive step = narrows the SST gap (favours SST)", fontsize=8, color=INK2, ha="center")
-# grey box: already in project 1
+# grey box: already in static baseline
 ax.text(0.0, -111, f"Not re-credited (already in {rnd(GAP, 1)}):\n  space 1.0 m²/MW {rnd(p1_space, 2)} €/kW IT\n"
-        f"  efficiency +0.5 pp {rnd(p1_eff, 1)} €/kW IT\n  SiC PFC rectifier (P1 G16)",
+        f"  efficiency +0.5 pp {rnd(p1_eff, 1)} €/kW IT\n  SiC PFC rectifier (rectifier input cell)",
         ha="left", va="top", fontsize=8, color=INK2,
         bbox=dict(boxstyle="round,pad=0.4", fc="#efefef", ec=GREY, lw=0.8))
 axz.set_ylim(-14, 6)
@@ -177,8 +177,8 @@ p1be, p1lfl = float(b0.p1_breakeven_base_ref_eur_per_kw.iloc[0]), float(b0.p1_br
 assert abs(p1be - C.P1_BREAKEVEN_SST_PRICE_EUR_PER_KW) < 1e-6 and abs(p1lfl - C.P1_BREAKEVEN_SST_PRICE_LFL_EUR_PER_KW) < 1e-6
 axc.axhline(p1be, color=INK2, ls="--", lw=1.1)
 axc.axhline(p1lfl, color=INK, ls="--", lw=1.1)
-axc.text(100, p1be - 3, f"Project 1 breakeven {rnd(p1be, 2)}", ha="right", va="top", fontsize=8.3, color=INK2)
-axc.text(100, p1lfl + 3, f"Project 1 like-for-like {rnd(p1lfl, 2)}", ha="right", va="bottom", fontsize=8.3, color=INK)
+axc.text(100, p1be - 3, f"Static baseline breakeven {rnd(p1be, 2)}", ha="right", va="top", fontsize=8.3, color=INK2)
+axc.text(100, p1lfl + 3, f"Static baseline like-for-like {rnd(p1lfl, 2)}", ha="right", va="bottom", fontsize=8.3, color=INK)
 axc.set_ylim(400, 545)
 axc.set_ylabel("SST breakeven CAPEX\n[€/kW installed]")
 axc.set_xlabel("ΔCAPEX_AFE (extra active-front-end CAPEX in B) [€/kW IT]")
@@ -186,10 +186,10 @@ for a_ in (axb, axc):
     a_.axvspan(0.001, 100, color="#f3f3f3", zorder=0)
     a_.axvline(0, color=INK, lw=1.2)
     a_.set_xlim(-4, 102)
-axb.text(50, -45, "ΔAFE > 0 = sensitivity only:\nProject 1's B already has an active SiC PFC\nrectifier (afe_sensitivity_only_flag = 1)",
+axb.text(50, -45, "ΔAFE > 0 = sensitivity only:\nthe static baseline's B already has an active SiC PFC\nrectifier (afe_sensitivity_only_flag = 1)",
          ha="center", va="center", fontsize=8.2, color=INK2, bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=GREY, lw=0.7))
 
-foot = ("Sources: results/exp4e_systemic_bridge.csv (A), results/exp4e_afe_breakeven.csv (B), src/config.py (SST_GAP_EXACT_EUR_PER_KW_IT, Project 1 breakeven prices); audited PASS. "
+foot = ("Sources: results/exp4e_systemic_bridge.csv (A), results/exp4e_afe_breakeven.csv (B), src/config.py (SST_GAP_EXACT_EUR_PER_KW_IT, static baseline breakeven prices); audited PASS. "
         "Basis: 20 MW IT, 15 y, WACC 5 % real, real 2026 €, residual value 0. "
         "Γ3 Low-Estimate inputs (footprint increment, LV copper, cooling CAPEX, urban upside) are CE-approved 2026-12-10 as parametric, subject to primary-source review Γ4.")
 fig.text(0.06, 0.02, "\n".join(textwrap.wrap(foot, 190)), fontsize=8, color=INK2, va="bottom", ha="left")

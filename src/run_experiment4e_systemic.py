@@ -9,12 +9,12 @@ BASIS (as Exp #3 / #4): 20 MW IT, 15 y, WACC 5 % real, real 2026 EUR, COD 2029 =
 residual credit 0, electricity 0.135 EUR/kWh, load factor 0.75. Sign: positive EUR/kW IT moves the SST gap towards zero (favours SST).
 Case convention in this experiment: Low = LEAST favourable to the SST, High = MOST favourable.
 
-ANTI-DOUBLE-COUNTING (Project 1 NPV C - B = -230.825 EUR/kW IT already contains):
+ANTI-DOUBLE-COUNTING (Static baseline NPV C - B = -230.825 EUR/kW IT already contains):
   * space 1.0 m2/MW x red_c x 4856.4 EUR/m2 = 6.07 EUR/kW IT        -> only the INCREMENT above 1.0 m2/MW is added
   * efficiency gap 0.5 pp valued as electricity (46.0 EUR/kW IT)     -> not added; cooling prices ONLY the electricity (heat/COP) and the
                                                                          cooling CAPEX of the NET INDOOR heat difference, never the heat again
   * B rectifier "800 V HVDC SiC" 334.85 EUR/kW (PF ~ 0.99, P1 G16)  -> already an active front end, Base dAFE = 0
-  * LV AC copper between 50 Hz trafo and rectifier is NOT in Project 1 -> credited to the SST (x red_b: B installs red_b kW per kW IT)
+  * LV AC copper between 50 Hz trafo and rectifier is NOT in the static baseline -> credited to the SST (x red_b: B installs red_b kW per kW IT)
 Heat: SST indoor loss = (rectifier + trafo losses of B) - d_eta (P1 gap, 0.5 pp, same in every case because the gap is already valued at
 0.5 pp); B indoor loss = rectifier only (the oil trafo sits outdoors). Hence d_heat_indoor = trafo_loss - d_eta; it may be + or -.
 Cooling heat is sized/priced on the actual load (no redundancy multiplier on heat: redundant units share the load, heat is unchanged).
@@ -36,15 +36,15 @@ FLOAT_ZERO = 1e-12
 CONF = {"afe_base": "Medium", "afe_sweep": "Low-Estimate", "footprint": "Low-Estimate", "lv": "Low-Estimate",
         "cooling": "Low-Estimate (COP Medium, Base 4.7)", "urban": "Low-Estimate"}
 SRC = {
-    "afe_base": "Project 1 workbook Parametri F15/G16 (Sina Finance 2025-09-01, 800 V HVDC SiC, PFC PF~0.99): B rectifier already an AFE",
+    "afe_base": "Static baseline workbook Parametri F15/G16 (Sina Finance 2025-09-01, 800 V HVDC SiC, PFC PF~0.99): B rectifier already an AFE",
     "afe_sweep": "NO SOURCE (engineering estimate): sensitivity 'if B 335 EUR/kW were a passive-rectifier price'",
-    "footprint": "NO SOURCE (Project 1 tornado 1-4 m2/MW); room cost Project 1 RSMeans 505 USD/ft2 = 4856.4 EUR/m2 (Medium), no premium",
+    "footprint": "NO SOURCE (Static baseline tornado 1-4 m2/MW); room cost static baseline RSMeans 505 USD/ft2 = 4856.4 EUR/m2 (Medium), no premium",
     "lv": "NO SOURCE (about 24 kA at 480 V, 4-5 kA runs 20-40 m, 500-1500 EUR/m installed), x red_b",
-    "cooling": "COP: Trane DC-WPR002A-EN; trafo outdoor loss, rectifier loss, cooling CAPEX: NO SOURCE (derived from Project 1 B total ~1.65 %)",
+    "cooling": "COP: Trane DC-WPR002A-EN; trafo outdoor loss, rectifier loss, cooling CAPEX: NO SOURCE (derived from the static baseline B total ~1.65 %)",
     "urban": "NO SOURCE (explicit engineering estimate, upside only, premium over room construction cost)",
-    "p1_space": "Project 1 sst_model.Params.space_value = 1.0 m2/MW x red_c x building_cost/1000",
-    "p1_eff": "Project 1 sst_model.value_per_pp x d_eta_pp 0.5",
-    "p1_rect": "Project 1 Params.rect_cost = RMB 2500/kW / 7.466 (workbook F15; G16 PF 0.99)",
+    "p1_space": "Static baseline static_sst_baseline.Params.space_value = 1.0 m2/MW x red_c x building_cost/1000",
+    "p1_eff": "Static baseline static_sst_baseline.value_per_pp x d_eta_pp 0.5",
+    "p1_rect": "Static baseline Params.rect_cost = RMB 2500/kW / 7.466 (workbook F15; G16 PF 0.99)",
 }
 
 
@@ -95,7 +95,7 @@ def cooling_case_inputs(case):
 
 def p1_anchors():
     p = p1()
-    q = replace(p, red_b=1.25, trafo_mult=80 * P1.USD_PER_EUR / 15)           # Project 1 like-for-like "both"
+    q = replace(p, red_b=1.25, trafo_mult=80 * P1.USD_PER_EUR / 15)           # Static baseline like-for-like "both"
     return dict(p=p, q=q, gap=P1.npv(p), gap_lfl=P1.npv(q), be=P1.break_even_sst_price(p), be_lfl=q.sst_cost + P1.npv(q) / q.red_c,
                 space=p.space_value, eff=p.d_eta_pp * P1.value_per_pp(p), rect=p.rect_cost)
 
@@ -103,7 +103,7 @@ def p1_anchors():
 # ============================================================================ 4E-1 bridge
 def build_bridge():
     A = p1_anchors()
-    assert abs(A["gap"] - C.SST_GAP_EXACT_EUR_PER_KW_IT) < 5e-4, "Project 1 gap differs from config.SST_GAP_EXACT_EUR_PER_KW_IT"
+    assert abs(A["gap"] - C.SST_GAP_EXACT_EUR_PER_KW_IT) < 5e-4, "Static baseline gap differs from config.SST_GAP_EXACT_EUR_PER_KW_IT"
     assert abs(A["be"] - C.P1_BREAKEVEN_SST_PRICE_EUR_PER_KW) < 1e-6 and abs(A["be_lfl"] - C.P1_BREAKEVEN_SST_PRICE_LFL_EUR_PER_KW) < 1e-6
     assert abs(1.0 - C.ETA_SST_FRAC["base"] - cooling_pv(C.E4E_TRAFO_OUTDOOR_LOSS_FRAC["base"], C.E4E_B_RECTIFIER_INDOOR_LOSS_FRAC["base"],
                C.E4E_COOLING_COP["base"], C.E4E_COOLING_CAPEX_EUR_PER_KW_TH["base"])["sst_indoor_loss_frac"]) < 1e-9, \
@@ -113,11 +113,11 @@ def build_bridge():
     def add(item, case, attribution, flag, p1_val, added, conf, source, unit="eur_per_kw_it", input_desc="", note="", **extra):
         for k_ in ("d_heat_indoor_pct_of_load", "pv_cooling_opex_eur_per_kw_it", "pv_cooling_capex_eur_per_kw_it"):
             extra.setdefault(k_, "")
-        rows.append(dict(item=item, case=case, input_desc=input_desc, value_already_in_project1_eur_per_kw_it=p1_val,
+        rows.append(dict(item=item, case=case, input_desc=input_desc, value_already_in_baseline_eur_per_kw_it=p1_val,
                          pv_added_eur_per_kw_it=added, attribution=attribution, credited_to_like_for_like_gap_flag=flag,
                          confidence=conf, source=source, note=note, **extra))
 
-    A_ = "already_in_project1_not_credited"
+    A_ = "already_in_baseline_not_credited"
     X_ = "SST_exclusive_like_for_like"
     U_ = "upside_or_memo_not_credited"
     gam, fin = {}, {}
@@ -136,7 +136,7 @@ def build_bridge():
         add("footprint_increment_above_1p0_m2_per_mw", case, X_, 1, A["space"], ct["footprint"], CONF["footprint"], SRC["footprint"],
             input_desc=f"{C.E4E_FOOTPRINT_INCREMENT_M2_PER_MW[case]:g} m2/MW (above the credited 1.0) x red_c x {C.E4E_ELECTRICAL_ROOM_EUR_PER_M2:.1f} EUR/m2")
         add("LV_AC_copper_B_only", case, X_, 1, 0.0, ct["lv"], CONF["lv"], SRC["lv"],
-            input_desc=f"{C.E4E_LV_COPPER_EUR_PER_KW_IT[case]:g} EUR/kW IT x red_b {C.P1_RED_B:.4f}", note="not in Project 1")
+            input_desc=f"{C.E4E_LV_COPPER_EUR_PER_KW_IT[case]:g} EUR/kW IT x red_b {C.P1_RED_B:.4f}", note="not in the static baseline")
         add("cooling_net_indoor", case, X_, 1, 0.0, ct["cooling"], CONF["cooling"], SRC["cooling"],
             input_desc=(f"d_heat_indoor {cp['d_heat_indoor_frac']*C.PCT_PER_FRAC:+.3f} % of load (SST indoor {cp['sst_indoor_loss_frac']*C.PCT_PER_FRAC:.3f} % - B rect "
                         f"{cp['b_indoor_loss_frac']*C.PCT_PER_FRAC:.3f} %); trafo outdoor {ci[0]*C.PCT_PER_FRAC:.2f} %; COP {ci[2]:g}; CAPEX {ci[3]:g} EUR/kW_th"),
@@ -146,8 +146,8 @@ def build_bridge():
         add("GAMMA3_total", case, X_, 1, 0.0, ct["gamma3"], "Low-Estimate", "sum of the three credited Gamma-3 rows",
             input_desc="footprint + LV copper + cooling (dAFE excluded)")
         add("FINAL_like_for_like_gap", case, X_, 1, C.SST_GAP_EXACT_EUR_PER_KW_IT, fin[case], "Low-Estimate",
-            "-230.825 (Project 1 C.SST_GAP_EXACT_EUR_PER_KW_IT) + dAFE_base (=0) + Gamma-3",
-            input_desc=f"Low = least / High = most favourable to the SST", note="value column holds the Project 1 gap; pv_added column holds the FINAL gap [EUR/kW IT]")
+            "-230.825 (Static baseline C.SST_GAP_EXACT_EUR_PER_KW_IT) + dAFE_base (=0) + Gamma-3",
+            input_desc=f"Low = least / High = most favourable to the SST", note="value column holds the static baseline gap; pv_added column holds the FINAL gap [EUR/kW IT]")
         # memo rows (never credited)
         cw = cooling_pv(C.E4E_TRAFO_OUTDOOR_LOSS_FRAC["base"], C.E4E_B_RECTIFIER_INDOOR_LOSS_FRAC["base"], C.E4E_COOLING_COP["base"], C.E4E_COOLING_CAPEX_EUR_PER_KW_TH["base"])
         sst_cfg_loss = 1.0 - C.ETA_SST_FRAC[case]
@@ -157,17 +157,17 @@ def build_bridge():
         wide = -d_wide * (C.E4E_COOLING_CAPEX_EUR_PER_KW_TH[case] + opex_kw) + 0.0
         add("memo_cooling_config_ETA_SST_corner", case, U_, 0, 0.0, wide, "Low-Estimate", SRC["cooling"],
             input_desc=f"SST loss from config.ETA_SST_FRAC['{case}'] {sst_cfg_loss*C.PCT_PER_FRAC:.2f} % vs B rect {C.E4E_B_RECTIFIER_INDOOR_LOSS_FRAC[case]*C.PCT_PER_FRAC:.2f} %",
-            note="memo only: varies the efficiency gap itself, which Project 1 already values at 0.5 pp (would double count); NOT credited")
+            note="memo only: varies the efficiency gap itself, which static baseline already values at 0.5 pp (would double count); NOT credited")
         afe_pt = C.E4E_DELTA_CAPEX_AFE_POINT_EST_EUR_PER_KW[case]
         add("memo_AFE_passive_baseline_sensitivity", case, A_, 0, A["rect"] * C.P1_RED_B, afe_pt, CONF["afe_sweep"], SRC["afe_sweep"],
-            input_desc=f"point est {afe_pt:g} EUR/kW IT (no red_b)", note="B's SiC rectifier already AFE (P1 G16); sensitivity only, never in the like-for-like gap")
+            input_desc=f"point est {afe_pt:g} EUR/kW IT (no red_b)", note="B's SiC rectifier already AFE (rectifier input cell); sensitivity only, never in the like-for-like gap")
         prem = C.E4E_URBAN_WHITESPACE_PREMIUM_EUR_PER_M2[case]
         inc = C.E4E_FOOTPRINT_INCREMENT_M2_PER_MW[case]
         urb = prem * (C.P1_SPACE_M2_PER_MW_CREDITED + inc) * C.P1_RED_C / C.KW_PER_MW
         add("Urban_Space_Constrained_Upside", case, U_, 0, 0.0, urb, CONF["urban"], SRC["urban"],
             input_desc=f"premium {prem:g} EUR/m2 x (1.0 + {inc:g}) m2/MW x red_c", note="separate upside-only line, NOT in Base, flag 0")
         add("memo_gap_incl_urban_upside", case, U_, 0, C.SST_GAP_EXACT_EUR_PER_KW_IT, fin[case] + urb, "Low-Estimate", "FINAL + Urban upside",
-            note="memo only; value column holds Project 1 gap, pv_added column holds the memo gap")
+            note="memo only; value column holds static baseline gap, pv_added column holds the memo gap")
     return rows, A, fin, gam
 
 
@@ -192,9 +192,9 @@ def build_breakeven(A, fin, gam):
                 p1_breakeven_lfl_ref_eur_per_kw=A["be_lfl"],
                 sst_price_gap_to_breakeven_eur_per_kw=A["p"].sst_cost - be, sst_price_p1_eur_per_kw=A["p"].sst_cost,
                 afe_sensitivity_only_flag=int(afe > 0.0),
-                note=("B's SiC rectifier already AFE (P1 G16); sensitivity only, not part of the like-for-like gap" if afe > 0.0
+                note=("B's SiC rectifier already AFE (rectifier input cell); sensitivity only, not part of the like-for-like gap" if afe > 0.0
                       else "Base: dAFE = 0 (B's rectifier is already an AFE)"),
-                breakeven_formula="BE = P1 break-even (sst_model) + total_credit / red_c; LFL columns use red_b = 1.25, trafo 80 USD/kVA and the same credit with that red_b"))
+                breakeven_formula="BE = static-baseline break-even (static_sst_baseline) + total_credit / red_c; LFL columns use red_b = 1.25, trafo 80 USD/kVA and the same credit with that red_b"))
     return rows
 
 

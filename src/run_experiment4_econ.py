@@ -361,7 +361,7 @@ def best_split(base, ex_mwh, cp, P, mode="stacked"):
     return best
 
 
-CE_RULE_NOTE = ("CE REPORTING RULE (2026-12-09): NOT credited to the like-for-like SST gap -230.825 EUR/kW IT (Project 1, NPV C-B). Shown only as "
+CE_RULE_NOTE = ("CE REPORTING RULE (2026-12-09): NOT credited to the like-for-like SST gap -230.825 EUR/kW IT (Static baseline, NPV C-B). Shown only as "
                 "UPPER-BOUND ILLUSTRATION for a baseline chain that cannot do this service (passive 50 Hz transformer + rectifier without AFE). "
                 "Econ-modeler remark: FCR and peak shaving need no export here (offered MW <= minimum IT load, BESS only modulates the DC-bus draw), "
                 "and the revenue is available to ANY DC-side HESS incl. an AFE baseline, i.e. it is not SST-specific -> the credit is an upper bound")

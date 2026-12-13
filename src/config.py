@@ -5,8 +5,8 @@ imports its boundary conditions from here, so they can change from a single poin
 Experiments #1-#2 (hess_sim.py, smart_controller.py, ai_load_profile.py) take every
 dataclass default from this file (single source of truth; verify_physics.py asserts it).
 
-Shared economic assumptions are aligned with Project 1
-(~/Desktop/sst-datacenter-800vdc, src/sst_model.py `Params`, v2.0, 2026):
+Shared economic assumptions are aligned with the static baseline
+(src/static_sst_baseline.py `Params`):
 real discount rate 5 %, electricity 135 €/MWh, real 2026 euros, 15-year horizon.
 Units follow CLAUDE.md: MW / MWh at system level, kW / kWh at sub-system level,
 V, s, F; money in EUR (real 2026).
@@ -20,17 +20,17 @@ V_DC_NOM_V = 800.0              # rack DC bus
 C_DC_F = 0.5                    # aggregate DC-link capacitance [F] (Exp #1-#2 value)
 COD_YEAR = 2029                 # commercial operation date
 HORIZON_YEARS = 15              # evaluation horizon
-PRICE_BASE_YEAR = 2026          # real euros of this year (as Project 1)
+PRICE_BASE_YEAR = 2026          # real euros of this year (as the static baseline)
 
-# ---------------------------------------------------------------- economics (= Project 1)
-WACC = 0.05                     # real discount rate (Project 1 Params.rate)
-WACC_RANGE = (0.03, 0.08)       # sensitivity range (Project 1 tornado)
-ELECTRICITY_EUR_PER_KWH = 0.135         # Project 1 Params.elec_price = 135 €/MWh
-ELECTRICITY_RANGE_EUR_PER_KWH = (0.105, 0.200)  # Project 1 tornado
-LOAD_FACTOR = 0.75              # Project 1 Params.load_factor
+# ---------------------------------------------------------------- economics (= Static baseline)
+WACC = 0.05                     # real discount rate (Static baseline Params.rate)
+WACC_RANGE = (0.03, 0.08)       # sensitivity range (Static baseline tornado)
+ELECTRICITY_EUR_PER_KWH = 0.135         # Static baseline Params.elec_price = 135 €/MWh
+ELECTRICITY_RANGE_EUR_PER_KWH = (0.105, 0.200)  # Static baseline tornado
+LOAD_FACTOR = 0.75              # Static baseline Params.load_factor
 HOURS_PER_YEAR = 8760.0
-USD_PER_EUR = 1.1193            # ECB, 23 Oct 2026 (Project 1)
-SST_GAP_EUR_PER_KW_IT = -231.0  # Project 1 base-case NPV (C − B), 15 yr, 5 % real
+USD_PER_EUR = 1.1193            # ECB, 23 Oct 2026 (Static baseline)
+SST_GAP_EUR_PER_KW_IT = -231.0  # Static baseline base-case NPV (C − B), 15 yr, 5 % real
 
 # ---------------------------------------------------------------- hard physical limits
 V_DC_MIN_V = 760.0              # 800 V − 5 %
@@ -142,22 +142,22 @@ LFP_CALENDAR_LIFE_YEARS = LFP_CALENDAR_LIFE_YEARS_CASES["base"]  # = 15 (contrac
 # --- efficiencies (one-way, fractions)
 ETA_AC_PCS_FRAC = 0.985
 ETA_MV_TRAFO_FRAC = 0.990
-# ETA_SST is DERIVED from Project 1, not a measured value. Project 1
-# (~/Desktop/sst-datacenter-800vdc/src/sst_model.py + model/SST_break_even_model.xlsx) holds NO absolute SST
+# ETA_SST is DERIVED from the static baseline, not a measured value. Static baseline
+# (src/static_sst_baseline.py) holds NO absolute SST
 # efficiency; it holds only the gap  d_eta_pp = 0.5 pp (SST chain C minus transformer+rectifier chain B,
-# range 0-1.5 pp; sst_model.Params.d_eta_pp) and the statement that chain B's total losses are 1.4-1.9 %
+# range 0-1.5 pp; static_sst_baseline.Params.d_eta_pp) and the statement that chain B's total losses are 1.4-1.9 %
 # (workbook sheet "Αποτέλεσμα" (Result), cell D11). Hence  ETA_SST = (1 - B_losses) + d_eta:
 #   Base : (1 - 0.0165) + 0.005 = 0.9885   (mid-point of the 1.4-1.9 % B losses, gap 0.5 pp)
 #   Low  : (1 - 0.019 ) + 0.000 = 0.981    (B losses 1.9 %, gap 0)
 #   High : (1 - 0.014 ) + 0.005 = 0.991    (B losses 1.4 %, gap 0.5 pp)
 P1_CHAIN_B_LOSS_FRAC_RANGE = (0.014, 0.019)       # workbook "Αποτέλεσμα" D11
-P1_D_ETA_PP_BASE = 0.5                            # sst_model.Params.d_eta_pp
+P1_D_ETA_PP_BASE = 0.5                            # static_sst_baseline.Params.d_eta_pp
 P1_D_ETA_PP_CASES = {"low": 0.0, "base": 0.5, "high": 0.5}   # gap used per case (see derivation above)
 _P1_B_LOSS_FRAC_CASES = {"low": P1_CHAIN_B_LOSS_FRAC_RANGE[1],
                          "base": 0.5 * (P1_CHAIN_B_LOSS_FRAC_RANGE[0] + P1_CHAIN_B_LOSS_FRAC_RANGE[1]),
                          "high": P1_CHAIN_B_LOSS_FRAC_RANGE[0]}
 ETA_SST_FRAC = {k: round(1.0 - _P1_B_LOSS_FRAC_CASES[k] + P1_D_ETA_PP_CASES[k] / PCT_PER_FRAC, 6) for k in CASES}
-SST_GAP_EXACT_EUR_PER_KW_IT = -230.825   # exact Project 1 value, sst_model.npv() (C - B, 15 y, 5 % real)
+SST_GAP_EXACT_EUR_PER_KW_IT = -230.825   # exact static baseline value, static_sst_baseline.npv() (C - B, 15 y, 5 % real)
 
 # --- Exp #4 parameters (stored only)
 RAMP_SWEEP_MW_PER_S = (0.1, 0.2, 0.5, 1.0, 2.0)
@@ -193,7 +193,7 @@ AC_CASE_I_STORAGE_SCALE_FRAC = (0.0, 1.0, 10.0)   # case (i): AC storage = scale
 # 300 s stress-test throughput and losses to a year (see run_experiment3_econ.py).
 # NO SOURCE for the per-mode stress factors and time shares (engineering estimate by Chief Engineer / econ-modeler,
 # Low-Estimate); arXiv 2508.14318 gives qualitative support only (training = synchronous swings, inference = smooth).
-# The 300 s profile is a synchronous-training stress profile, so sync training carries LOAD_FACTOR (0.75) as in Project 1.
+# The 300 s profile is a synchronous-training stress profile, so sync training carries LOAD_FACTOR (0.75) as in the static baseline.
 DUTY_CASES = ("low", "base", "high")      # Low-Stress / Base / High-Stress (upper bound)
 DUTY_MODES = ("sync_training", "async_finetuning", "inference", "idle_maintenance")
 DUTY_STRESS_FRAC_PER_MODE = {"sync_training": LOAD_FACTOR, "async_finetuning": 0.35,
@@ -353,23 +353,23 @@ PEAK_SHAVE_MAX_FRAC_OF_IT = {"low": 0.025, "base": 0.05, "high": 0.10}
 # (for numeric inputs whose sign of effect is ambiguous the script enumerates the corners; see run_experiment4e_systemic.py).
 # Every row is also in docs/assumptions_register.md section 11. Positive EUR/kW IT = moves the SST gap towards zero.
 E4E_CASES = ("low", "base", "high")
-# --- Project 1 anchors (values the 4E bridge must NOT double count)
-P1_RED_B = 4.0 / 3.0                    # Project 1 Params.red_b ("4-to-make-3")
-P1_RED_C = 1.25                         # Project 1 Params.red_c (4+1)
-P1_SPACE_M2_PER_MW_CREDITED = 1.0       # Project 1 Params.space_m2_per_mw, already credited in the -230.825
-P1_BUILDING_EUR_PER_M2 = 4856.400875547217   # Project 1 Params.building_cost = RSMeans 505 USD/ft2 (505*10.7639/1.1193)
-P1_BREAKEVEN_SST_PRICE_EUR_PER_KW = 418.07239342377653    # Project 1 base break-even SST price, full precision (sst_model.break_even_sst_price)
-P1_BREAKEVEN_SST_PRICE_LFL_EUR_PER_KW = 437.29199375101643  # Project 1 like-for-like "both" (red_b = 1.25 + trafo 80 USD/kVA), full precision (sst_cost + npv/red_c)
-# --- Delta CAPEX of an active front end (AFE) vs Project 1 chain B  [EUR/kW IT, added to the gap directly, NO red_b (CE 2026-12-13)]
-# Base = 0: Project 1 B rectifier is "800 V HVDC, SiC" RMB 2.5/W = 334.85 EUR/kW (workbook sheet Parametri F15, Sina Finance 2025-09-01)
+# --- static baseline anchors (values the 4E bridge must NOT double count)
+P1_RED_B = 4.0 / 3.0                    # Static baseline Params.red_b ("4-to-make-3")
+P1_RED_C = 1.25                         # Static baseline Params.red_c (4+1)
+P1_SPACE_M2_PER_MW_CREDITED = 1.0       # Static baseline Params.space_m2_per_mw, already credited in the -230.825
+P1_BUILDING_EUR_PER_M2 = 4856.400875547217   # Static baseline Params.building_cost = RSMeans 505 USD/ft2 (505*10.7639/1.1193)
+P1_BREAKEVEN_SST_PRICE_EUR_PER_KW = 418.07239342377653    # Static baseline base break-even SST price, full precision (static_sst_baseline.break_even_sst_price)
+P1_BREAKEVEN_SST_PRICE_LFL_EUR_PER_KW = 437.29199375101643  # Static baseline like-for-like "both" (red_b = 1.25 + trafo 80 USD/kVA), full precision (sst_cost + npv/red_c)
+# --- Delta CAPEX of an active front end (AFE) vs the static baseline chain B  [EUR/kW IT, added to the gap directly, NO red_b (CE 2026-12-13)]
+# Base = 0: Static baseline B rectifier is "800 V HVDC, SiC" RMB 2.5/W = 334.85 EUR/kW (workbook sheet Parametri F15, Sina Finance 2025-09-01)
 # and G16 states PF ~ 0.99 "typical for a SiC rectifier with power-factor correction" -> already an AFE. Confidence Medium.
 E4E_DELTA_CAPEX_AFE_EUR_PER_KW = {"low": 0.0, "base": 0.0, "high": 0.0}
 # Sensitivity only ("if B's 335 EUR/kW were a passive-rectifier price"); NO SOURCE, engineering estimate, Low-Estimate.
 E4E_DELTA_CAPEX_AFE_SWEEP_EUR_PER_KW = (0.0, 25.0, 50.0, 75.0, 100.0)
 E4E_DELTA_CAPEX_AFE_POINT_EST_EUR_PER_KW = {"low": 0.0, "base": 40.0, "high": 100.0}   # NO SOURCE, Low-Estimate, sensitivity only
-# --- footprint increment above the credited 1.0 m2/MW (NO SOURCE; Project 1 tornado range 1-4 m2/MW) Low-Estimate
+# --- footprint increment above the credited 1.0 m2/MW (NO SOURCE; static baseline tornado range 1-4 m2/MW) Low-Estimate
 E4E_FOOTPRINT_INCREMENT_M2_PER_MW = {"low": 0.0, "base": 0.5, "high": 3.0}
-E4E_ELECTRICAL_ROOM_EUR_PER_M2 = P1_BUILDING_EUR_PER_M2    # same as Project 1, no premium (RSMeans 505 USD/ft2), Medium
+E4E_ELECTRICAL_ROOM_EUR_PER_M2 = P1_BUILDING_EUR_PER_M2    # same as the static baseline, no premium (RSMeans 505 USD/ft2), Medium
 # --- urban white-space upside (separate line, NOT in Base): premium of one released m2 over its construction cost
 # NO SOURCE; explicit engineering estimate, Low-Estimate, upside only: 0 / 5000 / 15000 EUR per m2 (about 1x to 3x the 4856 EUR/m2 room cost)
 E4E_URBAN_WHITESPACE_PREMIUM_EUR_PER_M2 = {"low": 0.0, "base": 5000.0, "high": 15000.0}
@@ -378,7 +378,7 @@ E4E_URBAN_WHITESPACE_PREMIUM_EUR_PER_M2 = {"low": 0.0, "base": 5000.0, "high": 1
 E4E_LV_COPPER_EUR_PER_KW_IT = {"low": 2.0, "base": 6.0, "high": 15.0}
 # --- losses [fraction of load]
 E4E_TRAFO_OUTDOOR_LOSS_FRAC = {"low": 0.004, "base": 0.005, "high": 0.007}       # 50 Hz oil trafo, free to ambient; NO SOURCE, Low-Estimate
-E4E_B_RECTIFIER_INDOOR_LOSS_FRAC = {"low": 0.009, "base": 0.0115, "high": 0.015}  # derived from Project 1 (B total ~1.65 %), Low-Estimate
+E4E_B_RECTIFIER_INDOOR_LOSS_FRAC = {"low": 0.009, "base": 0.0115, "high": 0.015}  # derived from the static baseline (B total ~1.65 %), Low-Estimate
 # --- cooling
 E4E_COOLING_COP = {"low": 3.0, "base": 4.7, "high": 6.0}                          # Trane DC-WPR002A-EN; Base 4.7 Medium
 E4E_COOLING_CAPEX_EUR_PER_KW_TH = {"low": 300.0, "base": 500.0, "high": 800.0}    # NO SOURCE, Low-Estimate

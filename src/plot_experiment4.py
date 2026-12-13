@@ -491,7 +491,7 @@ def fig11() -> None:
     ax2.set_xlabel(f"Upper bound IF credited = SST gap + net NPV [{UNIT_KW}]  (label: value, net NPV gain, extra BESS)")
     ax2.legend(handles=[matplotlib.patches.Patch(fc=MODE_COL[m], alpha=0.85, label=MODE_LBL[m]) for m in MODE_COL],
                loc="upper right", fontsize=FS_SMALL, bbox_to_anchor=(1.0, 1.0))
-    ax2.set_title("B  Bridge from the Project 1 SST gap (UPPER-BOUND ILLUSTRATION ONLY)", fontsize=10.5)
+    ax2.set_title("B  Bridge from the static baseline SST gap (UPPER-BOUND ILLUSTRATION ONLY)", fontsize=10.5)
 
     # ---- banner ----
     fig.text(0.06, 0.915, f"credited_to_like_for_like_gap_flag = {flag}: the like-for-like SST gap stays {gap:.1f} {UNIT_KW}.",

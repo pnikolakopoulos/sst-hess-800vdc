@@ -5,7 +5,7 @@ Experimental sandbox for the dynamics and sizing of a **DC-coupled HESS
 Transformer (SST)** feeding AI data-center load transients.
 Status: exploratory. No final report, no GitHub push until told otherwise.
 
-## Project 2 — locked contract (standalone repo, aligned with Project 1)
+## Locked contract (standalone repo, aligned with the static baseline)
 
 All values live in **`src/config.py`**, the only place they are changed.
 Experiments #1–#2 (`hess_sim.py`, `smart_controller.py`, figures 01–05) are frozen.
@@ -13,11 +13,11 @@ Experiments #1–#2 (`hess_sim.py`, `smart_controller.py`, figures 01–05) are 
 ### System
 - **20 MW IT** AI data center, **20 kV AC → 800 V DC**, **COD 2029**, evaluation horizon **15 years**.
 
-### Shared economics (taken from Project 1, `~/Desktop/sst-datacenter-800vdc/src/sst_model.py`)
+### Shared economics (taken from the static baseline, `src/static_sst_baseline.py`)
 - **WACC = 5 % real** (sensitivity 3–8 %), **electricity = 0.135 €/kWh** (135 €/MWh, range 0.105–0.200),
   load factor 0.75, **real 2026 €**, USD/EUR = 1.1193 (ECB, 23 Oct 2026).
 - Discounting: every cash flow in year t is multiplied by `(1 + WACC)^(-t)`, t = 0 at COD.
-- Link to Project 1: SST vs transformer + rectifier gap **−231 €/kW IT** (NPV C − B, 15 yr, 5 % real).
+- Link to the static baseline: SST vs transformer + rectifier gap **−231 €/kW IT** (NPV C − B, 15 yr, 5 % real).
 
 ### Hard physical limits
 - V_dc within **760–840 V** (800 V ± 5 %).
@@ -28,7 +28,7 @@ Experiments #1–#2 (`hess_sim.py`, `smart_controller.py`, figures 01–05) are 
 
 ### Scope
 - **Core:** (1) BESS-only failure case; (2) C2 vs C1 gains; (3) 15-year TCO with τ* optimisation and
-  DC-coupled 800 V vs AC-coupled 20 kV HESS; (4) link to the −231 €/kW IT SST gap of Project 1.
+  DC-coupled 800 V vs AC-coupled 20 kV HESS; (4) link to the −231 €/kW IT SST gap of the static baseline.
 - **Supporting:** grid ramp-rate sweep 0.2–2.0 MW/s; training vs inference profiles and 4 × 5 MW
   asynchronous clusters; N-1 contingency and back-to-back checkpoints; Dual-Use (FCR / peak-shaving)
   with a strictly reserved SoC/power band for the data-center duty.

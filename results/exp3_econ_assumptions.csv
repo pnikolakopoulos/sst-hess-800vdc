@@ -13,11 +13,11 @@ lfp_efc_limit,4000,6000,8000,EFC,docs/assumptions_register.md s5 row 'LFP cycle 
 lfp_calendar_life_years,10,15,20,y,docs/assumptions_register.md s5 row 'LFP calendar life',Medium
 sc_cycle_life_cycles,,1000000,,cycles,docs/assumptions_register.md s5 row 'SC cycle life' (Skeleton datasheet),High
 sc_calendar_life_years,12,15,20,y,docs/assumptions_register.md s5 row 'SC calendar life',Medium
-eta_sst_frac,0.981,0.9885,0.991,1,docs/assumptions_register.md s4 row ETA_SST (DERIVED from Project 1),Medium (derived)
-wacc_frac,0.03,0.05,0.08,1,docs/assumptions_register.md s1 row WACC (Project 1),High
-electricity_eur_per_kwh,0.105,0.135,0.2,EUR/kWh,docs/assumptions_register.md s1 row Electricity price (Project 1),High
+eta_sst_frac,0.981,0.9885,0.991,1,docs/assumptions_register.md s4 row ETA_SST (DERIVED from the static baseline),Medium (derived)
+wacc_frac,0.03,0.05,0.08,1,docs/assumptions_register.md s1 row WACC (Static baseline),High
+electricity_eur_per_kwh,0.105,0.135,0.2,EUR/kWh,docs/assumptions_register.md s1 row Electricity price (Static baseline),High
 gb200_energy_overhead_frac,,0.105,,1,docs/assumptions_register.md s6 row GB200 (arXiv:2508.14318 Sec. IV-B),Medium
-sst_gap_eur_per_kw_it,,-230.825,,EUR/kW IT,docs/assumptions_register.md s1 row SST gap (Project 1 sst_model.npv),High
+sst_gap_eur_per_kw_it,,-230.825,,EUR/kW IT,docs/assumptions_register.md s1 row SST gap (Static baseline static_sst_baseline.npv),High
 duty_stress_frac_sync_training,,0.75,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
 duty_stress_frac_async_finetuning,,0.35,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
 duty_stress_frac_inference,,0.15,,1,"config.py 'Exp #3 duty-cycle assumptions (Low-Estimate)'; no source, arXiv 2508.14318 qualitative support only",Low-Estimate
