@@ -382,3 +382,66 @@ E4E_B_RECTIFIER_INDOOR_LOSS_FRAC = {"low": 0.009, "base": 0.0115, "high": 0.015}
 # --- cooling
 E4E_COOLING_COP = {"low": 3.0, "base": 4.7, "high": 6.0}                          # Trane DC-WPR002A-EN; Base 4.7 Medium
 E4E_COOLING_CAPEX_EUR_PER_KW_TH = {"low": 300.0, "base": 500.0, "high": 800.0}    # NO SOURCE, Low-Estimate
+
+
+# ============================================================================ Exp #4F  Closure audit (sim-engineer, appended 2026-12-13)
+# Physics inputs only. C2b = C2 + BESS-assisted SC SoC recovery used ONLY as a guard outside the band [LOW, HIGH]
+# (engineering choice of the closure audit, NO SOURCE; thresholds fixed by the Chief Engineer, gain / limit are sim-engineer values).
+EXP4F_N_WORKERS = 3                     # parallel worker processes (compute resource only; CPU limit of the closure audit)
+C2B_GUARD_SOC_LOW_FRAC = 0.35           # SC SoC below which the BESS additionally discharges into the bus (SC charges)
+C2B_GUARD_SOC_HIGH_FRAC = 0.85          # SC SoC above which the BESS additionally charges from the bus (SC discharges)
+C2B_GUARD_GAIN_MW_PER_PU = 7.0          # guard power per unit SoC excursion beyond the threshold [MW per 1.0 SoC]
+C2B_GUARD_LIMIT_MW = 0.35               # guard power cap (= C2_SST_SOC_LIMIT_MW; the BESS 2C clip still applies on top)
+C2B_GUARD_BESS_SOC_BAND_FRAC = 0.05     # guard is tapered to zero over this BESS-SoC band at the BESS window edges
+EXP4F_C2B_CSV = "exp4f_c2b_regime2.csv"
+EXP4F_RESILIENCE_CSV = "exp4f_resilience_extended.csv"
+EXP4F_CONTROLLER_C2B = "C2B"
+# 4F-A4: BESS N-1 (4 equal LFP racks, one lost: BESS power AND energy x 0.75; the 2C clip acts on the remaining racks)
+BESS_N_RACKS = 4
+BESS_RACKS_LOST_N1 = 1
+BESS_N1_FACTOR_FRAC = (BESS_N_RACKS - BESS_RACKS_LOST_N1) / BESS_N_RACKS
+# extra fixed design of the 4F-A4 audit (audited Exp #3 Regime-2 row), same tuple layout as RESILIENCE_DESIGNS
+EXP4F_EXTRA_DESIGNS = (("R3_C1_tau180_0p1mws", "C1", 180.0, SST_RAMP_REGIME2_MW_PER_S, TAU_SWEEP_REGIME2_CSV),)
+
+
+# ============================================================================ Exp #4F econ  (econ-modeler, appended 2026-12-13)
+# Inputs of run_experiment4f_audit.py only (Dual-Use audit sensitivity 4F-A1, DOE supercapacitor cost check 4F-DOE).
+# No existing value above is changed. Source rows: docs/assumptions_register.md section 12.4 (FCR LER), 12.5 (demand charge),
+# 12.8 DOE table (row "Findings from Storage Innovations 2030: Supercapacitors", p4 Table 2), 12.11 items 1, 2, 5a (CE decisions).
+# --- 4F-A1: FCR limited-energy-reservoir per direction per MW offered [h = MWh/MW]; labels -> value
+#   alert_floor_0p25 : SO GL Art. 156(9) alert-state term = the Exp #4D value (register 12.4, Medium)
+#   pq_primary_0p415 : German PQ-Bedingungen FCR/aFRR/mFRR v1.05 (05.07.2024), symmetric 0.83 MWh per MW = 0.415 h per direction
+#                      (register 12.4 and 12.11-2, CE primary reference, Medium: TSO text read, legal text quoted not read)
+#   tmin30_0p50      : ENTSO-E CE TSOs Tmin = 30 min proposal (open, ACER decision about 2027; register 12.4, Medium)
+E4F_FCR_LER_H_CASES = {"alert_floor_0p25": 0.25, "pq_primary_0p415": 0.415, "tmin30_0p50": 0.50}
+E4F_FCR_LER_PRIMARY_LABEL = "pq_primary_0p415"
+# --- 4F-A1: demand charge [EUR/kW-yr]
+E4F_DEMAND_CHARGE_VERIFIED_EUR_PER_KW_YR = 101.62     # Netz Leipzig Preisblatt NNE Strom 2026, MV >= 2 500 h/a, net (register 12.5 and 12.11-1), High
+E4F_DEMAND_CHARGE_OTHER_MARKET_EUR_PER_KW_YR = DEMAND_CHARGE_EUR_PER_KW_YR["base"]   # 166.4, NOT traceable to the Leipzig sheet; sensitivity only (12.11-1)
+E4F_DEMAND_CHARGE_CASES = {"base_verified": E4F_DEMAND_CHARGE_VERIFIED_EUR_PER_KW_YR,
+                           "high_other_market": E4F_DEMAND_CHARGE_OTHER_MARKET_EUR_PER_KW_YR}
+# Peak duration = energy the reservoir must hold per MW shaved [h]. NO SOURCE (engineering sweep, Low-Estimate); replaces the 4D case values.
+E4F_PEAK_DURATION_H_SWEEP = (1.0, 2.0, 4.0)
+# Realisation = expected fraction of the annual demand-charge saving actually captured. Under section 17(2) StromNEV (register 12.5) one missed
+# 15-min interval removes the whole annual saving; 0.5 = a coin-flip on the single annual peak (NO SOURCE for the 0.5, mechanism High).
+E4F_PS_REALISATION_FRAC_SWEEP = (1.0, 0.5)
+E4F_DUAL_USE_SCENARIOS = ("pessimistic", "base", "optimistic")     # 4D case mapping kept (FCR price, FCR throughput, events/yr, depth cap)
+E4F_BASE_SCENARIO = "base"
+E4F_DUAL_USE_CSV = "exp4f_dual_use_audit.csv"
+E4F_LFL_GAP_CSV = "exp4e_systemic_bridge.csv"          # like-for-like gap (Exp #4E, Base = -219.8 EUR/kW IT) read as a REFERENCE column only
+E4F_LFL_GAP_ITEM = "FINAL_like_for_like_gap"
+# --- 4F-DOE: SC module price at the DOE TSA 2023 block cost
+E4F_SC_DOE_BLOCK_USD_PER_KWH = 19200.0                 # DOE/OE-0039 (July 2023) p4 Table 2, "lower estimate" DC storage block cost (register 12.8), Low-Estimate
+E4F_SC_MODULE_DOE_EUR_PER_KWH = E4F_SC_DOE_BLOCK_USD_PER_KWH / USD_PER_EUR   # = 17 153.6 EUR/kWh (the CE brief rounds it to 17 150)
+E4F_SC_CAL_LIFE_HIGH_CAPPED_YEARS = 16.0               # CE decision 12.11-5a (DOE TSA 2023 p4 "storage block calendar life 16"), replaces 20 y in the High-life case
+E4F_DOE_CSV = "exp4f_doe_sc_check.csv"
+E4F_DOE_FROZEN_DESIGNS = (("C2", 90.0), ("C1", 180.0))  # audited R1 (0.5 MW/s) decision-rule designs, Base duty
+E4F_DOE_CAL_RESIDUAL_VARIANTS = (                      # (variant id, SC calendar life [y], residual credit flag)
+    ("base15_res0", SC_CALENDAR_LIFE_YEARS_CASES["base"], 0),
+    ("high20_res0", SC_CALENDAR_LIFE_YEARS_CASES["high"], 0),
+    ("high16_res0", E4F_SC_CAL_LIFE_HIGH_CAPPED_YEARS, 0),
+    ("high20_res1", SC_CALENDAR_LIFE_YEARS_CASES["high"], 1),
+    ("high16_res1", E4F_SC_CAL_LIFE_HIGH_CAPPED_YEARS, 1),
+)
+E4F_TOL_REL = 1.0e-9                                   # self-check tolerance (hand recompute, reproduction of audited values)
+E4F_C2B_TCO_CSV = "exp4f_c2b_tco.csv"                # 4F C2b 15-y TCO on the Regime-2 (0.1 MW/s) grid (econ-modeler)

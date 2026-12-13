@@ -1064,6 +1064,195 @@ def test_exp4e_breakeven_reference_exact():
             assert r["attribution"] == "upside_or_memo_not_credited" and r["credited_to_like_for_like_gap_flag"] == 0
 
 
+# ============================================================================ Exp #4F (sim-engineer, appended 2026-12-13)
+import csv as _csv4f  # noqa: E402
+import smart_controller_c2b as c2b  # noqa: E402
+
+_EX4F_SHORT_S = 60.0
+
+
+def _e4f_rows(name):
+    return ex3.read_csv_rows(name)
+
+
+def _e4f_short():
+    t_s, p_mw = _profile()
+    n = int(round(_EX4F_SHORT_S / C.DT_S)) + 1
+    return t_s[:n], p_mw[:n]
+
+
+def _e4f_energy_check(run):
+    """Independent bus + system energy balance from the logged arrays (CLAUDE.md rule 5)."""
+    dt = run["dt_s"]
+    thr = (np.abs(run["p_sst_w"]) + np.abs(run["p_bess_w"]) + np.abs(run["p_sc_w"]) + run["p_load_w"] + run["p_chop_w"]).sum() * dt
+    bus = (run["p_sst_w"] + run["p_bess_w"] + run["p_sc_w"] - run["p_load_w"] - run["p_chop_w"]).sum() * dt
+    d_cap = run["e_cap_end_j"] - run["e_cap0_j"]
+    assert abs(d_cap - bus) / thr < C.TOL_ENERGY_REL
+    losses = (run["p_loss_bess_conv_w"] + run["p_loss_bess_cell_w"] + run["p_loss_sc_conv_w"] + run["p_loss_sc_cell_w"]).sum() * dt
+    d_b = run["e_bess_end_j"] - run["e_bess_j"][0]
+    d_s = run["e_sc_end_j"] - run["e_sc_j"][0]
+    sys_rhs = (run["p_sst_w"] - run["p_load_w"] - run["p_chop_w"]).sum() * dt - losses
+    assert abs(d_cap + d_b + d_s - sys_rhs) / thr < C.TOL_ENERGY_REL
+    assert losses >= 0.0
+
+
+def test_exp4f_sim_c2b_equals_c2_when_guard_inactive():
+    t_s, p_mw = _e4f_short()
+    base = replace(smc.HessConfig(), controller="C2", bess_e_mwh=3.0, sc_e_kwh=60.0, sc_p_max_mw=8.0,
+                   sst_ramp_mw_per_s=C.SST_RAMP_REGIME2_MW_PER_S)
+    ref = smc.simulate(t_s, p_mw, base)
+    new = c2b.simulate(t_s, p_mw, replace(base, controller=C.EXP4F_CONTROLLER_C2B))
+    assert new["metrics"]["guard_active_count"] == 0 and new["metrics"]["guard_time_s"] == 0.0
+    assert ref["metrics"]["sc_soc_min_pct"] > C.C2B_GUARD_SOC_LOW_FRAC * C.PCT_PER_FRAC     # guard really inactive on this profile
+    for k, v in ref.items():
+        if isinstance(v, np.ndarray):
+            assert np.array_equal(v, new[k]), f"C2b != C2 (bit-for-bit) in {k}"
+    # dispatcher: C1 / C2 stay on the frozen original, C2B goes to the new module
+    assert c2b.dispatch(t_s, p_mw, base)["metrics"]["e_loss_hess_kwh"] == ref["metrics"]["e_loss_hess_kwh"]
+    assert "p_guard_w" in c2b.dispatch(t_s, p_mw, replace(base, controller=C.EXP4F_CONTROLLER_C2B))
+
+
+def test_exp4f_sim_c2b_guard_active_limits():
+    """Force the guard on (band moved into the operating range) and check 2C, BESS window, guard cap, balance, direction."""
+    t_s, p_mw = _e4f_short()
+    cfg = replace(smc.HessConfig(), controller=C.EXP4F_CONTROLLER_C2B, bess_e_mwh=1.0, sc_e_kwh=60.0, sc_p_max_mw=8.0,
+                  sst_ramp_mw_per_s=C.SST_RAMP_REGIME2_MW_PER_S)
+    cfg.guard_soc_low_frac, cfg.guard_soc_high_frac = 0.75, 0.80          # SC rests at 60 % -> guard acts below the (raised) band
+    run = c2b.simulate(t_s, p_mw, cfg)
+    m = run["metrics"]
+    assert m["guard_active_count"] >= 1 and m["guard_time_s"] > 0.0
+    assert m["guard_peak_mw"] <= C.C2B_GUARD_LIMIT_MW * (1 + 1e-12)
+    assert np.abs(run["p_bess_w"]).max() <= cfg.bess_max_c_rate * cfg.bess_e_mwh * C.W_PER_MW * (1 + 1e-9)     # 2C hard clip
+    assert m["bess_soc_min_pct"] >= cfg.bess_soc_min_frac * C.PCT_PER_FRAC - SOC_SLACK_PCT
+    assert m["bess_soc_max_pct"] <= cfg.bess_soc_max_frac * C.PCT_PER_FRAC + SOC_SLACK_PCT
+    assert m["sc_soc_min_pct"] >= cfg.sc_soc_min_frac * C.PCT_PER_FRAC - SOC_SLACK_PCT
+    assert (run["p_guard_w"] >= 0.0).all()                                # SC below the band -> BESS discharges into the SC
+    ref = smc.simulate(t_s, p_mw, replace(cfg, controller="C2"))
+    assert run["metrics"]["sc_soc_mean_pct"] > ref["metrics"]["sc_soc_mean_pct"]      # the guard does raise the SC SoC
+    _e4f_energy_check(run)
+    assert run["energy_balance"]["max_rel_err"] < C.TOL_ENERGY_REL
+
+
+def test_exp4f_sim_c2b_csv_schema_and_resim():
+    rows = _e4f_rows(C.EXP4F_C2B_CSV)
+    ref_cols = set(_e4f_rows(C.TAU_SWEEP_REGIME2_CSV)[0].keys())
+    assert len(rows) == len(C.TAU_SWEEP_FINE_S) and [r["tau_s"] for r in rows] == list(C.TAU_SWEEP_FINE_S)
+    assert ref_cols <= set(rows[0].keys()), ref_cols - set(rows[0].keys())
+    for col in ("guard_active_count", "guard_time_s", "guard_energy_kwh", "guard_peak_mw", "guard_active_count_ss", "guard_time_ss_s",
+                "guard_soc_low_frac", "guard_soc_high_frac", "c2_ref_status"):
+        assert col in rows[0], col
+    assert all(r["controller"] == C.EXP4F_CONTROLLER_C2B and r["sst_ramp_mw_per_s"] == C.SST_RAMP_REGIME2_MW_PER_S for r in rows)
+    assert all(r["guard_soc_low_frac"] == C.C2B_GUARD_SOC_LOW_FRAC and r["guard_soc_high_frac"] == C.C2B_GUARD_SOC_HIGH_FRAC for r in rows)
+    for r in rows:
+        assert r["status"] == "FEASIBLE" or r["status"].startswith("INFEASIBLE"), r["status"]
+    feas = [r for r in rows if r["status"] == "FEASIBLE"]
+    for r in feas:
+        assert r["e_chopper_kwh"] == 0 and r["t_outside_window_s"] == 0 and r["e_unserved_kwh"] == 0
+        assert C.V_DC_MIN_V <= r["repeat_v_dc_min_worst_v"] and r["repeat_v_dc_max_worst_v"] <= C.V_DC_MAX_V
+        assert r["sizing_margin_bess"] >= C.SIZING_MARGIN - C.TOL_MARGIN and r["sizing_margin_sc_power"] >= C.SIZING_MARGIN - C.TOL_MARGIN
+        assert r["bess_peak_c_rate"] <= C.BESS_C_RATE_MAX + 1e-9
+        assert r["energy_balance_rel_err"] < C.TOL_ENERGY_REL
+        assert r["repeat_bess_soc_min_worst_pct"] >= C.BESS_SOC_MIN * C.PCT_PER_FRAC - SOC_SLACK_PCT
+        assert r["repeat_sc_soc_min_worst_pct"] >= C.SC_SOC_MIN * C.PCT_PER_FRAC - SOC_SLACK_PCT
+    assert feas, "no FEASIBLE C2b row to re-simulate"
+    r = max(feas, key=lambda x: x["tau_s"])                                  # independent re-simulation (single period, CSV ratings)
+    cfg = replace(smc.HessConfig(), controller=C.EXP4F_CONTROLLER_C2B, lpf_tau_s=r["tau_s"], sst_ramp_mw_per_s=r["sst_ramp_mw_per_s"],
+                  bess_e_mwh=r["bess_e_rated_mwh"], sc_e_kwh=r["sc_e_rated_kwh"], sc_p_max_mw=r["sc_p_rated_mw"])
+    t_s, p_mw = _profile()
+    run = c2b.simulate(t_s, p_mw, cfg)
+    _e4f_energy_check(run)
+    assert float(run["v_dc_v"].min()) >= C.V_DC_MIN_V and float(run["v_dc_v"].max()) <= C.V_DC_MAX_V
+    assert float(run["p_chop_w"].sum()) == 0.0 and float((run["p_load_dem_w"] - run["p_load_w"]).sum()) == 0.0
+    assert abs(float(run["v_dc_v"].min()) / r["v_dc_min_v"] - 1.0) < 1e-6
+    assert abs(float(run["p_sc_w"].__abs__().max()) / C.W_PER_MW / r["p_sc_peak_mw"] - 1.0) < 1e-6
+    assert abs(run["metrics"]["e_loss_hess_kwh"] / r["e_loss_hess_kwh"] - 1.0) < 1e-6
+    assert run["metrics"]["guard_active_count"] == r["guard_active_count"]
+
+
+def test_exp4f_sim_resilience_extended():
+    rows = _e4f_rows(C.EXP4F_RESILIENCE_CSV)
+    designs = tuple(C.RESILIENCE_DESIGNS) + tuple(C.EXP4F_EXTRA_DESIGNS)
+    states = ("intact", "bess_n1_one_rack_lost", "sc_n1_one_string_lost")
+    assert len(rows) == len(designs) * len(states) * len(ex4.SCENARIOS)
+    assert abs(C.BESS_N1_FACTOR_FRAC - 0.75) < 1e-15 and C.BESS_N_RACKS == 4 and C.BESS_RACKS_LOST_N1 == 1
+    for col in ("v_dc_min_v", "v_dc_max_v", "e_chopper_kwh", "e_unserved_kwh", "bess_peak_c_rate", "bess_soc_min_pct", "bess_soc_max_pct",
+                "energy_balance_rel_err", "survives", "bess_p_rated_mw"):
+        assert col in rows[0], col
+    for d in designs:
+        e3 = next(x for x in _e4f_rows(d[4]) if x["controller"] == d[1] and x["tau_s"] == d[2])
+        for st, bf, sf in (("intact", 1.0, 1.0), ("bess_n1_one_rack_lost", C.BESS_N1_FACTOR_FRAC, 1.0),
+                           ("sc_n1_one_string_lost", 1.0, C.SC_N1_FACTOR_FRAC)):
+            sel = [x for x in rows if x["design_id"] == d[0] and x["hardware_state"] == st]
+            assert [x["scenario"] for x in sel] == list(ex4.SCENARIOS)
+            for x in sel:
+                assert abs(x["bess_e_rated_mwh"] / (bf * e3["bess_e_rated_mwh"]) - 1.0) < 1e-9          # BESS N-1 = 0.75 x Exp #3 rating
+                assert abs(x["sc_e_rated_kwh"] / (sf * e3["sc_e_rated_kwh"]) - 1.0) < 1e-9
+                assert abs(x["sc_p_rated_mw"] / (sf * e3["sc_p_rated_mw"]) - 1.0) < 1e-9
+                assert abs(x["bess_p_rated_mw"] / (C.BESS_C_RATE_MAX * x["bess_e_rated_mwh"]) - 1.0) < 1e-8   # 2C of the REMAINING racks
+                assert x["p_bess_peak_mw"] <= x["bess_p_rated_mw"] * (1 + 1e-9), (x["case_id"], "2C on remaining racks")
+                assert x["bess_peak_c_rate"] <= C.BESS_C_RATE_MAX + 1e-9
+                assert x["energy_balance_rel_err"] < C.TOL_ENERGY_REL
+                assert x["bess_soc_min_pct"] >= C.BESS_SOC_MIN * C.PCT_PER_FRAC - SOC_SLACK_PCT
+                assert x["bess_soc_max_pct"] <= C.BESS_SOC_MAX * C.PCT_PER_FRAC + SOC_SLACK_PCT
+                assert x["survives"] in (0, 1) and (x["survives"] == 1) == (x["status"] == "FEASIBLE")
+    # independent re-simulation of one 4F-A4 row built directly from the audited Exp #3 CSV (BESS N-1 at 0.1 MW/s, b2b drops)
+    d = C.RESILIENCE_DESIGNS[1]
+    e3 = next(x for x in _e4f_rows(d[4]) if x["controller"] == d[1] and x["tau_s"] == d[2])
+    cfg = replace(smc.HessConfig(), controller=d[1], lpf_tau_s=d[2], sst_ramp_mw_per_s=d[3],
+                  bess_e_mwh=C.BESS_N1_FACTOR_FRAC * e3["bess_e_rated_mwh"], sc_e_kwh=e3["sc_e_rated_kwh"], sc_p_max_mw=e3["sc_p_rated_mw"])
+    t_s, p_mw = p4.b2b_profile("drops")
+    run = smc.simulate(t_s, p_mw, cfg)
+    _e4f_energy_check(run)
+    row = next(x for x in rows if x["case_id"] == f"{d[0]}|bess_n1_one_rack_lost|b2b_drops")
+    assert abs(float(run["v_dc_v"].max()) / row["v_dc_max_v"] - 1.0) < 1e-9 and abs(float(run["v_dc_v"].min()) / row["v_dc_min_v"] - 1.0) < 1e-9
+    assert abs(float(run["p_chop_w"].sum()) * run["dt_s"] / C.J_PER_KWH - row["e_chopper_kwh"]) <= 1e-9 * max(1.0, row["e_chopper_kwh"])
+    assert float(np.abs(run["p_bess_w"]).max()) <= C.BESS_C_RATE_MAX * cfg.bess_e_mwh * C.W_PER_MW * (1 + 1e-9)
+
+
+def _e4f_audit():
+    import run_experiment4f_audit as A
+    return A
+
+
+def test_exp4f_econ_a1_hand_and_flags():
+    """A1 CSV: every row flag 0, units in headers, hand recompute of one stacked row (1e-9), base-scenario optima reproduce Exp #4D."""
+    import csv
+    A = _e4f_audit()
+    ctx, rows, d4 = A.run_a1(verbose=False)
+    assert all(int(r["credited_to_like_for_like_gap_flag"]) == 0 for r in rows)
+    A.hand_check_a1(ctx, rows)
+    assert A.check_a1_reproduces_4d(ctx, d4) == 3
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", C.E4F_DUAL_USE_CSV)
+    with open(path, newline="") as fh:
+        got = list(csv.DictReader(fh))
+    assert len(got) == len(rows) and all(r["credited_to_like_for_like_gap_flag"] == "0" for r in got)
+    assert {"net_npv_eur_per_kw_it", "extra_bess_energy_mwh", "efc_per_yr", "lfp_life_years"} <= set(got[0])
+
+
+def test_exp4f_econ_doe_reproduces_exp3_and_hand():
+    """DOE check at 11 000 EUR/kWh equals audited exp3_tco_tau_sweep.csv; independent hand TCO at the DOE price (1e-9)."""
+    A = _e4f_audit()
+    sweep, _ac, taus_s = A.E3.load_designs()
+    rows, _ = A.run_doe(sweep, taus_s)
+    assert A.check_doe_reproduces_exp3(rows) == 15
+    A.hand_check_doe(sweep)
+    assert abs(C.E4F_SC_MODULE_DOE_EUR_PER_KWH - 19200.0 / C.USD_PER_EUR) < 1e-9
+
+
+def test_exp4f_econ_c2b_tco_hand_and_refs():
+    """C2b TCO: hand recompute of one row (1e-9), C1/C2 references equal the audited 0.1 MW/s CSV, CSV written with 45 rows."""
+    import csv
+    A = _e4f_audit()
+    out, summ, _ctx = A.run_c2b()
+    raw = next(r for r in A.E4.load_rows(C.EXP4F_C2B_CSV) if float(r["tau_s"]) == 30.0)
+    hand = A.hand_tco_row_eur_per_kw_it(raw, A.E3.duty_factor("base"))
+    mine = next(o for o in out if o["tau_s"] == 30.0 and o["duty_case"] == "base")["tco_eur_per_kw_it"]
+    assert abs(hand - mine) <= 1e-9 * abs(mine)
+    assert len(out) == 3 * len(C.TAU_SWEEP_FINE_S) and len(summ) == 3
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", C.E4F_C2B_TCO_CSV), newline="") as fh:
+        assert len(list(csv.DictReader(fh))) == len(out)
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
